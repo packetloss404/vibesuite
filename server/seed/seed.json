@@ -1,0 +1,25 @@
+{
+  "HACKS": [
+    { "id": "h1", "code": "LFH-044", "name": "Latent Futures Hackathon", "host": "Latent Labs + Groq", "starts": "Apr 24", "ends": "Apr 28", "prize": "$48,000", "tracks": ["Agents", "RAG", "Voice"], "status": "open", "registered": true, "teammates": 3, "progress": 62, "you": "In progress", "due": "Apr 27 23:59 UTC" },
+    { "id": "h2", "code": "EDG-012", "name": "Edge Model Jam", "host": "Modal", "starts": "Apr 26", "ends": "Apr 29", "prize": "$25,000", "tracks": ["On-device", "Eval"], "status": "open", "registered": true, "teammates": 2, "progress": 18, "you": "Scoping", "due": "Apr 29 17:00 PT" },
+    { "id": "h3", "code": "ORB-007", "name": "Orbit Build Weekend", "host": "Orbit AI", "starts": "May 02", "ends": "May 04", "prize": "$15,000", "tracks": ["Agents", "Tools"], "status": "upcoming", "registered": true, "teammates": 1, "progress": 4, "you": "Idea phase", "due": "May 04 20:00 UTC" },
+    { "id": "h4", "code": "NMP-221", "name": "Neural Mini-Prix", "host": "Neurosphere", "starts": "May 09", "ends": "May 10", "prize": "$8,000", "tracks": ["Speedrun", "Eval"], "status": "upcoming", "registered": false, "teammates": 0, "progress": 0, "you": "—", "due": "—" },
+    { "id": "h5", "code": "BOB-033", "name": "Build On Base", "host": "Basecamp AI", "starts": "May 15", "ends": "May 22", "prize": "$60,000", "tracks": ["Agents", "Coding", "RAG"], "status": "upcoming", "registered": false, "teammates": 0, "progress": 0, "you": "—", "due": "—" },
+    { "id": "h6", "code": "TRC-108", "name": "Transcoder Throwdown", "host": "Replicate", "starts": "Apr 18", "ends": "Apr 20", "prize": "$12,000", "tracks": ["Video", "Audio"], "status": "closed", "registered": true, "teammates": 2, "progress": 100, "you": "Submitted", "due": "Apr 20 23:59 UTC" },
+    { "id": "h7", "code": "PLN-061", "name": "Planner Benchmarks Cup", "host": "Evals.ai", "starts": "Apr 11", "ends": "Apr 14", "prize": "$20,000", "tracks": ["Eval", "Agents"], "status": "closed", "registered": true, "teammates": 4, "progress": 100, "you": "Placed 7th", "due": "Apr 14 23:59 UTC" }
+  ],
+  "ENTRIES": [
+    { "id": "e1", "hack": "LFH-044", "project": "gradient-scout", "title": "Gradient Scout", "tagline": "Multi-agent RAG over internal wikis.", "team": ["ila", "m.lin", "d.okon"], "progress": 62, "stage": "Building", "deadline": "Apr 27 23:59", "risk": "med", "tasks": [{ "t": "Eval harness", "d": true }, { "t": "Voice wrapper", "d": true }, { "t": "Submit video", "d": false }, { "t": "Write tech memo", "d": false }] },
+    { "id": "e2", "hack": "EDG-012", "project": "bramble", "title": "Bramble", "tagline": "Phi-3 on-device planner w/ WebGPU.", "team": ["ila", "k.vas"], "progress": 18, "stage": "Scoping", "deadline": "Apr 29 17:00", "risk": "low", "tasks": [{ "t": "Baseline bench", "d": true }, { "t": "UX sketch", "d": false }, { "t": "Quantize + ship", "d": false }] },
+    { "id": "e3", "hack": "ORB-007", "project": "candlewick", "title": "Candlewick", "tagline": "TBD — tool-calling puzzle solver.", "team": ["ila"], "progress": 4, "stage": "Idea", "deadline": "May 04 20:00", "risk": "low", "tasks": [{ "t": "Pick track", "d": false }, { "t": "Sketch loop", "d": false }] },
+    { "id": "e4", "hack": "TRC-108", "project": "loop-jockey", "title": "Loop Jockey", "tagline": "Beat-matched transcoder for DJ sets.", "team": ["ila", "r.pesh"], "progress": 100, "stage": "Submitted", "deadline": "Apr 20 23:59", "risk": "done", "tasks": [{ "t": "Submit", "d": true }] }
+  ],
+  "AGENT_LOG": [
+    { "ts": "14:02:11", "lv": "info", "text": "scan.luma genai-collective — 14 events seen, 2 hackish" },
+    { "ts": "14:03:08", "lv": "info", "text": "scan.devpost — 2 new hackathons, queued for review" },
+    { "ts": "14:04:40", "lv": "warn", "text": "scan.headless cerebralvalley — page rendered slowly, retry scheduled" },
+    { "ts": "14:06:33", "lv": "info", "text": "calendar.generated — contest and submission dates refreshed" },
+    { "ts": "14:08:45", "lv": "ok", "text": "contest added to submissions: Edge Model Jam" },
+    { "ts": "14:10:02", "lv": "info", "text": "scan.luma build-club — 9 events seen, none new" }
+  ]
+}
