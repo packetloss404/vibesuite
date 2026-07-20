@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { logger } from 'hono/logger';
+import { bodyLimit } from 'hono/body-limit';
 import { execFile } from 'node:child_process';
 import { readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -119,6 +120,12 @@ function duplicateMetadata(duplicates = []) {
 const app = new Hono();
 
 app.use('*', logger());
+
+// Cap request bodies at 5MB (parity with vibetrack's `if (body.length > 5e6) req.destroy()`).
+app.use('/api/*', bodyLimit({
+  maxSize: 5 * 1024 * 1024,
+  onError: (c) => c.json({ error: 'payload too large' }, 413),
+}));
 
 app.get('/healthz', (c) => c.json({ ok: true }));
 
@@ -378,6 +385,16 @@ app.post('/api/workers/:name/run', async (c) => {
   } catch (e) {
     return c.json({ ok: false, error: e.message }, 400);
   }
+});
+
+// Static serving is rooted at the project dir, which also holds the SQLite datastore
+// and .env files. Deny those before they reach serveStatic (vibetrack 403'd its datastore).
+const BLOCKED_STATIC = /(^|\/)(\.env(\.[^/]*)?|\.git|[^/]*\.(db|sqlite|sqlite3)(-wal|-shm|-journal)?)(\/|$)/i;
+app.use('/*', async (c, next) => {
+  let path = c.req.path;
+  try { path = decodeURIComponent(path); } catch {}
+  if (BLOCKED_STATIC.test(path)) return c.text('Forbidden', 403);
+  return next();
 });
 
 app.use('/*', serveStatic({ root: './' }));
