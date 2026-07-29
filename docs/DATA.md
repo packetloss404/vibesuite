@@ -91,9 +91,9 @@ Indexes: `idx_sources_url_key`.
 
 ### `agent_log`
 
-Append-only log of worker activity, broadcast over SSE. The table grows
-forever today; cleanup is on the roadmap (see "Things to add by end of
-week" in the README's roadmap section).
+Append-only log of worker activity, broadcast over SSE. Pruned on
+boot by `pruneAgentLog(VH_LOG_RETENTION_DAYS)` (default 30 days).
+Pre-migration rows with `created_at = NULL` are always preserved.
 
 | Column | Type |
 |---|---|
@@ -104,6 +104,28 @@ week" in the README's roadmap section).
 | `created_at` | TEXT (default `datetime('now')`) |
 
 Index: `idx_agent_log_created_at` (DESC).
+
+### `notifications`
+
+User-facing messages produced by the rules engine in
+`server/notifications.mjs`. Each row maps to a UI item in the bell.
+Dedupe is at insert time on `(kind, source_id)`, so the same deadline
+won't re-fire on every server boot. Pruned on a 5-second startup
+delay and then daily by `pruneNotifications({ maxAgeDays: 30 })`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INTEGER PK AUTOINCREMENT | |
+| `kind` | TEXT NOT NULL | `event_new` / `event_soon` / `submission_soon` / `worker_error`. |
+| `title` | TEXT NOT NULL | One-line summary shown in the bell. |
+| `body` | TEXT | Optional longer text. |
+| `link` | TEXT | In-app hash route (`#contests`, `#entries`, `#admin`) or external URL. |
+| `source_id` | TEXT | Dedup key — e.g. `h:h1` for a contest id, `e:e3` for an entry id, `err:42` for a log row. |
+| `created_at` | TEXT (default `datetime('now')`) | |
+| `read_at` | TEXT (default `''`) | ISO timestamp when the user marked it read; empty = unread. |
+
+Indexes: `idx_notifications_created_at` (DESC),
+`idx_notifications_kind_source` (for dedupe lookups).
 
 ### `repos`
 
