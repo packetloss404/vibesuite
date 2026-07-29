@@ -7,11 +7,16 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 ### Added
 - **App selector in the sidebar.** A segmented `Vibehack | Both | Vibetrack`
   control sits at the top of the sidebar and filters which modules are shown.
-  Modules are now grouped under `VibEHACK` / `VIBETRACK` section labels, so
+  Modules are now grouped under `VIBEHACK` / `VIBETRACK` section labels, so
   the merge is visible at a glance. Switching modes auto-reroutes to the new
   app's landing page if the current route isn't part of the new mode, and the
   `G C/E/R/A` keyboard shortcuts respect the current mode too. The chosen
   app is persisted in `localStorage` (`vh:app`).
+- **`docs/` folder.** Six focused docs: `ARCHITECTURE`, `ENVIRONMENT`, `API`,
+  `REPOS`, `DATA`, `DEVELOPMENT`, plus a new `ROADMAP.md` listing the "5
+  tonight / 5 by end of week / 1 to remove" backlog. The README is now a
+  slim landing page that links out, so each piece of info lives in exactly
+  one place.
 
 ### Fixed
 - **Scanners no longer rot every January.** The Devpost, Cerebral Valley, and
@@ -25,6 +30,25 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   running any interval. The state machine is now `busy` / `idle` / `error`,
   and one-off runs return to `idle` when they finish, matching what the API
   caller actually sees.
+- **Failed mutations now toast instead of silently failing.** `window.__vh_mut`
+  used to reject on non-OK responses with a bare `HTTP 4xx`, and the form
+  handlers in `modules.jsx` had no `try`/`catch` — so a 409 from
+  `POST /api/entries` (or any 4xx/5xx) left the modal open with no feedback.
+  `__vh_mut` now extracts the server's `{ error }` message, toasts it, and
+  rethrows so the calling form still knows to keep the modal open.
+- **Admin views now show live worker status.** The `Sidebar` polled
+  `/api/workers/status` every 8s and stashed the result on
+  `window.__vh_agents`, but `AgentAdminPanel` and `AdminLogPanel` read that
+  global at render time without any way to re-render when it changed. Status
+  was stale between mutations. Replaced with a `useAgents()` React Context
+  in `src/app.jsx`; all three components now share one polled list and
+  re-render on each tick.
+- **Modal no longer flickers on parent re-render.** The `Modal` focus-trap
+  effect had `onClose` in its dependency array, and every consumer passed
+  a fresh inline arrow each render. Each parent re-render would tear down
+  and re-set up the focus trap + body scroll lock, briefly unlocking scroll
+  and stealing focus. `Modal` now keeps `onClose` in a ref and only
+  depends on `open`.
 
 ### Added (TLC pass)
 - `server/lib.mjs` — small shared helpers (`currentYear`, `hasPastYear`,
