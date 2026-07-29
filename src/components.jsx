@@ -108,6 +108,12 @@ function Modal({ open, onClose, title, sub, width = 560, footer, children }) {
   const returnFocusRef = useRef(null);
   const titleId = useModalId('vh-modal-title');
   const subId = useModalId('vh-modal-sub');
+  /* Keep the latest onClose in a ref so the effect below can depend on
+   * `open` alone. Without this, every parent re-render that produced a
+   * new `onClose` closure would tear down and re-set up the focus trap
+   * + body scroll lock, causing a brief flicker. */
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -127,7 +133,7 @@ function Modal({ open, onClose, title, sub, width = 560, footer, children }) {
       if (!dialog) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -163,7 +169,7 @@ function Modal({ open, onClose, title, sub, width = 560, footer, children }) {
       unlockBodyScroll();
       if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -933,7 +933,7 @@ function SourcesPanel() {
 }
 
 function AgentAdminPanel() {
-  const agents = window.__vh_agents || [];
+  const agents = useAgents();
   const runAgent = async (agent) => {
     const label = agent.label || agent.name;
     window.__vh_toast?.(`${label}: running…`, 'info');
@@ -984,7 +984,7 @@ function AgentAdminPanel() {
 }
 
 function AdminLogPanel() {
-  const agents = window.__vh_agents || [];
+  const agents = useAgents();
   const running = agents.filter((agent) => agent.runs > 0).length;
 
   return (

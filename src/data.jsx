@@ -86,7 +86,9 @@ window.__vh_refresh = async function () {
   window.dispatchEvent(new CustomEvent('vh:refresh'));
 };
 
-/* Fetch helper for button handlers */
+/* Fetch helper for button handlers.
+ * On success, refresh the bootstrap data. On non-OK, try to read the server's
+ * `{ error }` message, toast it, and reject so the calling form knows. */
 window.__vh_mut = async function (url, opts = {}) {
   const body = opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
   const r = await fetch(url, {
@@ -94,8 +96,18 @@ window.__vh_mut = async function (url, opts = {}) {
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body,
   });
-  if (r.ok) await window.__vh_refresh();
-  return r.ok ? r.json().catch(() => ({})) : Promise.reject(new Error('HTTP ' + r.status));
+  if (r.ok) {
+    await window.__vh_refresh();
+    return r.json().catch(() => ({}));
+  }
+  /* Pull a useful message out of the server's JSON body if there is one. */
+  let msg = `HTTP ${r.status}`;
+  try {
+    const data = await r.clone().json();
+    if (data && typeof data.error === 'string' && data.error) msg = data.error;
+  } catch {}
+  window.__vh_toast?.(msg, 'bad');
+  throw new Error(msg);
 };
 
 /* Minimal toast host — one div, stack of messages that auto-dismiss. */
