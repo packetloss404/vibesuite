@@ -140,42 +140,134 @@ function Sidebar({ route, go, app, setApp }) {
 function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const panelRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  const load = async () => {
+    try {
+      const r = await fetch('/api/notifications?limit=30');
+      const data = await r.json();
+      setItems(Array.isArray(data?.items) ? data.items : []);
+      setUnread(Number(data?.unread) || 0);
+    } catch {}
+  };
+
   useEffect(() => {
     if (!open) return;
-    let abort = false;
-    (async () => {
-      try {
-        const r = await fetch('/api/log?limit=10');
-        const rows = await r.json();
-        if (!abort) setItems(rows.slice(-8).reverse());
-      } catch {}
-    })();
-    return () => { abort = true; };
+    load();
+    return () => {};
   }, [open]);
+
+  /* Keep the unread badge fresh — poll every 20s, and refresh when the
+   * page first mounts so the badge is correct on reload. */
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 20000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); buttonRef.current?.focus(); } };
+    const onPointer = (e) => { if (!panelRef.current?.contains(e.target) && e.target !== buttonRef.current) setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open]);
+
+  const kindTone = (k) => ({
+    worker_error: 'bad',
+    submission_soon: 'warn',
+    event_soon: 'info',
+    event_new: 'ok',
+  })[k] || '';
+
+  const onOpen = (n) => {
+    if (!n.read_at) {
+      fetch(`/api/notifications/${n.id}/read`, { method: 'POST' }).then(load).catch(() => {});
+    }
+    if (n.link) {
+      /* In-app link is a hash route like '#entries'. */
+      if (n.link.startsWith('#')) {
+        window.location.hash = n.link;
+        setOpen(false);
+      } else {
+        window.open(n.link, '_blank', 'noopener,noreferrer');
+      }
+    }
+  };
+
+  const markAll = () => fetch('/api/notifications/read-all', { method: 'POST' }).then(load).catch(() => {});
 
   return (
     <div style={{position:'relative'}}>
-      <button className="btn" onClick={() => setOpen(o => !o)}>activity</button>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="btn"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={unread ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'No notifications'}
+        style={{ position: 'relative' }}
+      >
+        activity
+        {unread > 0 && (
+          <span style={{
+            position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16,
+            padding: '0 4px', borderRadius: 99, background: 'var(--bad)', color: 'var(--accent-fg)',
+            fontFamily: 'var(--mono)', fontSize: 9.5, fontWeight: 600,
+            display: 'grid', placeItems: 'center', border: '1px solid var(--bg)',
+          }}>{unread > 99 ? '99+' : unread}</span>
+        )}
+      </button>
       {open && (
-        <div style={{
-          position:'absolute', right:0, top:'calc(100% + 6px)', zIndex:40,
-          width:380, background:'var(--bg)', border:'1px solid var(--border-2)',
-          borderRadius:8, boxShadow:'0 10px 30px -10px oklch(0% 0 0 / 0.12)',
-          fontFamily:'var(--mono)', fontSize:11.5
-        }}>
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-label="Notifications"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position:'absolute', right:0, top:'calc(100% + 6px)', zIndex:40,
+            width:380, background:'var(--bg)', border:'1px solid var(--border-2)',
+            borderRadius:8, boxShadow:'0 10px 30px -10px oklch(0% 0 0 / 0.12)',
+            fontFamily:'var(--mono)', fontSize:11.5,
+          }}
+        >
           <div style={{padding:'10px 12px', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center'}}>
-            <b>Recent activity</b>
+            <b>Notifications</b>
             <span style={{flex:1}} />
+            {items.some((n) => !n.read_at) && (
+              <button type="button" className="dim" style={{fontSize:10.5, cursor:'pointer', border:0, background:'transparent', padding:'0 8px 0 0'}} onClick={markAll}>mark all read</button>
+            )}
             <button type="button" className="dim" style={{fontSize:10.5, cursor:'pointer', border:0, background:'transparent', padding:0}} onClick={() => setOpen(false)}>close</button>
           </div>
-          <div style={{maxHeight:320, overflow:'auto'}}>
-            {items.length === 0 && <div style={{padding:14, color:'var(--fg-3)'}}>no activity yet</div>}
-            {items.map(l => (
-              <div key={l.id} style={{padding:'8px 12px', borderBottom:'1px solid var(--border)', display:'grid', gridTemplateColumns:'60px 52px 1fr', gap:8}}>
-                <span style={{color:'var(--fg-4)'}}>{l.ts}</span>
-                <span className={`lv ${l.lv}`} style={{color: l.lv==='ok'?'var(--ok)':l.lv==='bad'?'var(--bad)':l.lv==='warn'?'var(--warn)':'var(--fg-3)'}}>[{l.lv.toUpperCase()}]</span>
-                <span style={{color:'var(--fg-2)'}}>{l.text}</span>
-              </div>
+          <div style={{maxHeight:360, overflow:'auto'}}>
+            {items.length === 0 && <div style={{padding:14, color:'var(--fg-3)'}}>no notifications yet</div>}
+            {items.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onOpen(n)}
+                style={{
+                  display:'block', width:'100%', textAlign:'left',
+                  padding:'8px 12px', borderBottom:'1px solid var(--border)',
+                  background: n.read_at ? 'transparent' : 'var(--bg-2)',
+                  border:0, borderBottom:'1px solid var(--border)', cursor:'pointer',
+                  fontFamily:'inherit', fontSize:'inherit', color:'inherit',
+                }}
+              >
+                <div style={{display:'flex', alignItems:'center', gap:8, marginBottom:2}}>
+                  <span className={`chip ${kindTone(n.kind)}`} style={{padding:'1px 6px'}}>{n.kind.replace('_', ' ')}</span>
+                  <span style={{fontWeight: n.read_at ? 400 : 600, color:'var(--fg)'}}>{n.title}</span>
+                </div>
+                {n.body && <div style={{color:'var(--fg-3)', fontSize:11, lineHeight:1.4}}>{n.body}</div>}
+                <div style={{color:'var(--fg-4)', fontSize:10.5, marginTop:2}}>{n.created_at}</div>
+              </button>
             ))}
           </div>
         </div>
@@ -486,19 +578,27 @@ function App() {
   }, []);
   const go = (k) => setRoute(normalizeRoute(k));
 
-  // Keyboard shortcuts — G then C/E/R/A. Only fires for routes the current
-  // app mode exposes, so the user can't accidentally navigate to a hidden
-  // module via the keyboard.
+  // Keyboard shortcuts — G then C/E/R/A for routes, G then 1/2/3 for
+  // the app switcher (Vibehack / Both / Vibetrack). Only fires for
+  // routes the current app mode exposes, so the user can't accidentally
+  // navigate to a hidden module via the keyboard.
   useEffect(() => {
     let gPending = 0;
     const allowed = routesForApp(app);
     const onKey = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'g' || e.key === 'G') { gPending = Date.now(); return; }
       if (gPending && Date.now() - gPending < 1200) {
-        const m = { c:'contests', e:'entries', r:'repos', a:'admin' }[e.key.toLowerCase()];
-        if (m && allowed.includes(m)) { setRoute(m); e.preventDefault(); gPending = 0; }
+        const lower = e.key.toLowerCase();
+        const routeMap = { c:'contests', e:'entries', r:'repos', a:'admin' };
+        const appMap  = { '1':'vibehack', '2':'both', '3':'vibetrack' };
+        if (routeMap[lower] && allowed.includes(routeMap[lower])) {
+          setRoute(routeMap[lower]); e.preventDefault(); gPending = 0;
+        } else if (appMap[lower]) {
+          setApp(appMap[lower]); e.preventDefault(); gPending = 0;
+        }
       }
     };
     window.addEventListener('keydown', onKey);
