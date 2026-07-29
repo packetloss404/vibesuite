@@ -5,6 +5,15 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 ## Unreleased
 
 ### Added
+- **Profile menu + dark mode.** A circular avatar in the top bar opens a
+  dropdown with **Settings** (opens the existing Tweaks panel), **Light /
+  Dark** (real toggle — the whole palette swaps), and **Change password**
+  (stub — toasts "coming soon" since there's no auth boundary yet). The
+  Tweaks panel also gets a new `Theme` row so the toggle is reachable from
+  there too. The `vh:tweaks` localStorage key now persists `theme` alongside
+  `accent`, `density`, and `feed`. Dark mode is warm-tinted (not a pure-
+  black invert) so the existing `--ok`/`--warn`/`--bad` semantic colors
+  still read.
 - **App selector in the sidebar.** A segmented `Vibehack | Both | Vibetrack`
   control sits at the top of the sidebar and filters which modules are shown.
   Modules are now grouped under `VIBEHACK` / `VIBETRACK` section labels, so

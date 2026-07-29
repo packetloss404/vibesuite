@@ -184,6 +184,107 @@ function NotificationsBell() {
   );
 }
 
+function ProfileMenu() {
+  /* Single-user app, no real auth, but a profile menu is the right shape
+   * for the future (real name, real password, real auth). The avatar
+   * shows an initial + a generated accent ring; the dropdown header
+   * shows a name + a "local user" subtitle so it's obvious this is a
+   * placeholder identity until settings adds a real display name. */
+  const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useState(() => (window.__vh_tweaks?.get('theme') || 'light'));
+  const menuRef = useRef(null);
+  const buttonRef = useRef(null);
+  const displayName = 'You';
+  const displaySub = 'local user · single-machine';
+  const initial = displayName.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase() || 'U';
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (!menuRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    window.__vh_tweaks?.set('theme', next);
+    setTheme(next);
+    window.__vh_toast?.(`Theme: ${next}`, 'ok');
+  };
+
+  const openSettings = () => {
+    window.__vh_tweaks?.open();
+    setOpen(false);
+  };
+
+  const changePassword = () => {
+    setOpen(false);
+    /* Real password support is on the roadmap (would need a server-side
+     * auth boundary the app doesn't have today). Surface it as a toast
+     * so the menu item is discoverable but the user knows it's not live. */
+    window.__vh_toast?.('Change password — coming soon', 'warn');
+  };
+
+  return (
+    <div ref={menuRef} style={{ position: 'relative' }}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="profile"
+        aria-label="Open profile menu"
+        aria-haspopup="menu"
+        aria-expanded={open ? 'true' : 'false'}
+        title={displayName}
+        onClick={() => setOpen((o) => !o)}
+      >{initial}</button>
+      {open && (
+        <div
+          className="profile-menu"
+          role="menu"
+          aria-label="Profile"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="pm-hd">
+            <div className="pm-name">{displayName}</div>
+            <div className="pm-sub">{displaySub}</div>
+          </div>
+          <button type="button" role="menuitem" className="pm-item" onClick={openSettings}>
+            <span>Settings</span>
+            <span className="pm-k">accent · density · theme</span>
+          </button>
+          <div className="pm-row" role="menuitem" aria-label={`Theme is ${theme}`}>
+            <span className="pm-row-label">Light / Dark</span>
+            <span className="pm-row-hint">{theme}</span>
+            <button
+              type="button"
+              className="btn"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            >{theme === 'dark' ? '☼' : '☾'}</button>
+          </div>
+          <div className="pm-sep" />
+          <button type="button" role="menuitem" className="pm-item" onClick={changePassword}>
+            <span>Change password</span>
+            <span className="pm-k">soon</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TopBar({ route, go }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -310,6 +411,7 @@ function TopBar({ route, go }) {
             </div>
           )}
         </div>
+        <ProfileMenu />
       </div>
 
       {searchOpen && (

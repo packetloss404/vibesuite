@@ -71,9 +71,12 @@ git config core.fileMode false
   the binding directly.
 - Styling: all CSS lives in `index.html` as a single `<style>` block.
   Tokens (colors, sizes, fonts) are CSS variables under `:root`. Three
-  accent variants (`indigo` / `green` / `amber`) and three density
-  variants (`comfortable` / `standard` / `compact`) are toggled by
-  `data-accent` / `data-density` on `<html>`.
+  accent variants (`indigo` / `green` / `amber`), three density variants
+  (`comfortable` / `standard` / `compact`), and a `light` / `dark` theme
+  are toggled by `data-accent` / `data-density` / `data-theme` on
+  `<html>`. When adding a new color, define it for **both** themes
+  (light is the default under `:root`, dark overrides under
+  `html[data-theme="dark"]`) so the swap doesn't break contrast.
 - New modal forms: use the `Modal` primitive. It handles focus trap,
   escape, body scroll lock, and return focus for you.
 
