@@ -4,6 +4,15 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 ## Unreleased
 
+### Added
+- **App selector in the sidebar.** A segmented `Vibehack | Both | Vibetrack`
+  control sits at the top of the sidebar and filters which modules are shown.
+  Modules are now grouped under `VibEHACK` / `VIBETRACK` section labels, so
+  the merge is visible at a glance. Switching modes auto-reroutes to the new
+  app's landing page if the current route isn't part of the new mode, and the
+  `G C/E/R/A` keyboard shortcuts respect the current mode too. The chosen
+  app is persisted in `localStorage` (`vh:app`).
+
 ### Fixed
 - **Scanners no longer rot every January.** The Devpost, Cerebral Valley, and
   lablab workers used to filter past events with a hardcoded `mentionsYear(text, 2025)`.
@@ -17,7 +26,7 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   and one-off runs return to `idle` when they finish, matching what the API
   caller actually sees.
 
-### Added
+### Added (TLC pass)
 - `server/lib.mjs` — small shared helpers (`currentYear`, `hasPastYear`,
   `mentionsYear`) used by the event scanners.
 - `.editorconfig` and `.gitattributes` so the repo stays LF across Windows,
