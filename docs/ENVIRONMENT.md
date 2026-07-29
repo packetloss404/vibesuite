@@ -12,6 +12,7 @@ about in a `.env` (gitignored), your shell, or inline before the npm script.
 | `VH_DB_PATH` | `./vibesuite.db` | SQLite file location. The file is gitignored. |
 | `VH_WORKERS` | `on` | Set to `off` to boot the server without starting any scanner workers. |
 | `VH_NO_SEED` | — | Set to `1` to start with an empty database (no demo seed). |
+| `VH_LOG_RETENTION_DAYS` | `30` | On boot, prune `agent_log` rows older than this many days. Set to `0` to keep everything (useful for debugging). Rows with `created_at = NULL` (pre-migration seed) are always preserved. |
 
 ## Repos module (from Vibetrack)
 

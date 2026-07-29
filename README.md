@@ -65,17 +65,17 @@ The detail lives in `docs/`. One topic per file, no duplication.
 A short version of [docs/ROADMAP.md](./docs/ROADMAP.md). The full version
 has rationale and rough order.
 
-**Tonight (small, low-risk):** agent-log retention / prune; toast on
-failed mutations; keyboard shortcuts for the app switcher; "ping" button
-on each source row; one-click hide for noisy hosts.
+**Tonight (small, low-risk):** all five done. log retention, toast on
+failed mutations, keyboard shortcuts for the app switcher, "ping"
+button on each source row, one-click hide for noisy hosts.
 
-**By end of week:** `node --test` suite with fixture HTML/JSON for each
-scanner; in-app notifications (deadline alerts, worker errors); import a
-repo's open GitHub issues as todos; iCalendar feed at `/api/calendar.ics`;
-CSV import / export for entries.
+**By end of week:** three of five done. `npm test` (24 tests passing
+across lib, db, csv), in-app notifications (bus-driven rules + bell +
+badge), CSV import/export for entries. Still on the list: GitHub
+issues import, iCalendar feed at `/api/calendar.ics`.
 
-**To remove:** the `window.__vh_agents` global. Replaced with a tiny
-`useAgents()` React Context in this pass; just finishing the cleanup.
+**To remove:** nothing on the list right now. Cleared out by earlier
+passes.
 
 ## Origin
 

@@ -779,6 +779,59 @@ function SourcesPanel() {
     await window.__vh_mut('/api/hacks/visibility', { method:'PATCH', body:{ field, value, hidden } });
   };
 
+  /* "Test connection" for a source row. Luma URLs are bare slugs, so we
+   * try the lu.ma page for those; headless and devpost URLs are real
+   * and we hit them with a 5s HEAD. Reports back through the toast host
+   * so the user doesn't have to read the log just to see "yeah, it
+   * loaded". */
+  const pingSource = async (source) => {
+    const target = source.kind === 'luma'
+      ? `https://lu.ma/${normalizeLumaSourceUrl(source.url)}`
+      : (/^https?:\/\//i.test(source.url) ? source.url : `https://${source.url}`);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const started = Date.now();
+    window.__vh_toast?.(`ping ${source.label || source.url}…`, 'info');
+    try {
+      const r = await fetch(target, { method: 'HEAD', signal: ctrl.signal, redirect: 'follow' });
+      const ms = Date.now() - started;
+      const tone = r.ok ? 'ok' : 'warn';
+      window.__vh_toast?.(`${r.status} ${r.statusText || ''} in ${ms}ms — ${target}`, tone);
+    } catch (e) {
+      const ms = Date.now() - started;
+      const reason = e.name === 'AbortError' ? 'timeout after 5s' : e.message;
+      window.__vh_toast?.(`ping failed (${reason}, ${ms}ms) — ${target}`, 'bad');
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /* One-click hide for hosts that match the luma worker's noise patterns
+   * (meetups, tinkerers, happy hours, etc.). The luma scanner soft-excludes
+   * them when classifying new events, but the seed + first run of any
+   * installed instance still surfaces them — this catches up the existing
+   * rows in one go. */
+  const hideAllNoisyHosts = async () => {
+    /* The same regexes the luma worker uses, kept loose to match the
+     * human-readable host field. Order doesn't matter; we just need the
+     * unique host names. */
+    const noisePatterns = [
+      /\bmeet\s*up\b/i, /\bhappy\s+hour\b/i, /\btinkerers?\b/i,
+      /\bbuild\s*club\b/i, /\bfounders?\b/i, /\bsummit\b/i, /\bpanel\b/i,
+    ];
+    const hosts = [...new Set((window.HACKS || [])
+      .filter((h) => !h.hidden && h.host && noisePatterns.some((re) => re.test(h.host)))
+      .map((h) => h.host))];
+    if (!hosts.length) {
+      window.__vh_toast?.('No noisy hosts to hide', 'info');
+      return;
+    }
+    for (const host of hosts) {
+      await window.__vh_mut('/api/hacks/visibility', { method:'PATCH', body:{ field:'host', value:host, hidden:true } });
+    }
+    window.__vh_toast?.(`Hid ${hosts.length} noisy host${hosts.length === 1 ? '' : 's'}: ${hosts.join(', ')}`, 'ok');
+  };
+
   useEffect(() => {
     if (sessionStorage.getItem('vh:new-source') === '1') {
       sessionStorage.removeItem('vh:new-source');
@@ -808,6 +861,7 @@ function SourcesPanel() {
         <button className="btn" onClick={() => setTab('hosts')}>hosts</button>
         <button className="btn" onClick={() => setTab('websites')}>websites</button>
         <button className="btn" onClick={() => setTab('sources')}>sources</button>
+        <button className="btn" onClick={hideAllNoisyHosts} title="Hide every contest whose host name matches the luma worker's noise patterns">hide all meetups</button>
         <button className="btn btn-primary" onClick={() => setSourceModal({ open: true, data: sourceFormState() })}>+ add source</button>
       </>}>
         {tab === 'hosts' && (
@@ -865,6 +919,7 @@ function SourcesPanel() {
                   <td data-label="Events" className="mono">{source.total} total · {source.hiddenCount} hidden</td>
                   <td data-label="Bot status">{source.enabled ? <Chip tone={source.last_error ? 'bad' : 'ok'}>{source.last_error ? 'error' : 'scanning'}</Chip> : <Chip tone="warn">ignored</Chip>}</td>
                   <td data-label="Actions" style={{textAlign:'right', whiteSpace:'nowrap'}}>
+                    <button className="copy-btn" onClick={() => pingSource(source)} title="HEAD the source URL with a 5s timeout">ping</button>
                     <button className="rowbtn" onClick={() => setSourceModal({ open: true, data: sourceFormState(source) })}>edit</button>
                     <button className="rowbtn" style={{marginLeft:4}} onClick={() => window.__vh_mut(`/api/sources/${source.id}`, { method:'PATCH', body:{ enabled: !source.enabled } })}>{source.enabled ? 'bots ignore' : 'resume scans'}</button>
                     <button className="rowbtn" style={{marginLeft:4}} onClick={() => setGroupVisibility('source_key', sourceVisibilityKey(source), source.hiddenCount < source.total)}>{source.hiddenCount < source.total ? 'hide events' : 'show events'}</button>
@@ -1045,6 +1100,40 @@ function Entries() {
   const active = entries.filter((entry) => entry.stage !== 'Submitted');
   const done = entries.filter((entry) => entry.stage === 'Submitted');
 
+  const exportCsv = () => {
+    /* Server-rendered CSV — opening it via the browser is the
+     * spreadsheet-friendly path. We append `?includeSubmitted=1` so the
+     * archive ships in the file too, for retrospectives. */
+    const url = '/api/entries/export.csv?includeSubmitted=1';
+    const a = document.createElement('a');
+    a.href = url; a.rel = 'noopener';
+    document.body.appendChild(a); a.click();
+    a.remove();
+  };
+
+  const importCsv = async (file) => {
+    if (!file) return;
+    const text = await file.text();
+    try {
+      const r = await fetch('/api/entries/import', {
+        method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: text,
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        window.__vh_toast?.(data?.error || `import failed: HTTP ${r.status}`, 'bad');
+        return;
+      }
+      await window.__vh_refresh();
+      const total = (data.created || 0) + (data.updated || 0);
+      const parts = [`${data.created} new`, `${data.updated} updated`];
+      if (data.failed) parts.push(`${data.failed} failed`);
+      const tone = data.failed ? 'warn' : 'ok';
+      window.__vh_toast?.(`CSV import — ${parts.join(', ')}${data.warnings?.length ? ` · ${data.warnings.length} warning${data.warnings.length === 1 ? '' : 's'}` : ''}`, tone);
+    } catch (e) {
+      window.__vh_toast?.(`import failed: ${e.message}`, 'bad');
+    }
+  };
+
   const now = Date.now();
   const upcoming = active
     .map((entry) => ({ ...entry, _ts: deadlineMs(entry, ['deadline_at', 'contest_deadline_at'], ['deadline', 'contest_deadline']) }))
@@ -1171,6 +1260,11 @@ function Entries() {
       <StatStrip stats={stats} />
 
       <Sec title="Active submissions" sub={`${active.length} in flight`} actions={<>
+        <button className="btn" onClick={exportCsv} title="Download all entries (including the archive) as CSV">export CSV</button>
+        <label className="btn" style={{cursor:'pointer'}} title="Import a CSV of entries — existing ids are updated, missing ids are created">
+          import CSV
+          <input type="file" accept=".csv,text/csv" style={{display:'none'}} onChange={(e) => { importCsv(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
         <button className="btn" onClick={() => setBoardOpen(true)}>board view</button>
         <button className="btn btn-primary" onClick={() => setEntryModal({ open:true, data: entryFormState(), importing:false, warning:'' })}>+ new submission</button>
       </>}>

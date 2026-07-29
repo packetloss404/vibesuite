@@ -138,6 +138,19 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_agent_log_created_at ON agent_log(created_at DESC);
 
+  CREATE TABLE IF NOT EXISTS notifications (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,        -- event_new | event_soon | submission_soon | worker_error
+    title      TEXT NOT NULL,
+    body       TEXT DEFAULT '',
+    link       TEXT DEFAULT '',     -- optional URL or in-app route hint
+    source_id  TEXT DEFAULT '',      -- dedupe key (hack id, submission id, worker name, etc.)
+    created_at TEXT DEFAULT (datetime('now')),
+    read_at    TEXT DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_notifications_kind_source ON notifications(kind, source_id);
+
   CREATE TABLE IF NOT EXISTS sources (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT,
@@ -583,10 +596,19 @@ export const queries = {
     risk = 'low',
     team = ['ila'],
     tasks = [],
+    /* Pass-through id (e.g. from a CSV import that wants to round-trip
+     * an existing row). `id` is also the JSON body field name for the
+     * API; using `existing_id` here keeps the parameter list clear. */
+    existing_id = '',
   }) => {
-    const id = 'e_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    /* If an `id` is supplied (e.g. from a CSV import round-trip), honor
+     * it via INSERT OR REPLACE. Otherwise mint a fresh one. REPLACE
+     * drops the old row and re-inserts, so any derived data (linked
+     * lists, indexes) is rebuilt — entries has no FKs from other
+     * tables, so this is safe. */
+    const id = existing_id || ('e_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const { hackId, contestUrlKey } = findHackLink({ hack, contestUrl });
-    db.prepare(`INSERT INTO entries (id,hack,project,title,tagline,team,progress,stage,deadline,risk,tasks,contest_name,contest_host,contest_url,contest_deadline,contest_prize,repo_url,demo_url,notes,hack_id,contest_url_key,deadline_at,contest_deadline_at)
+    db.prepare(`INSERT OR REPLACE INTO entries (id,hack,project,title,tagline,team,progress,stage,deadline,risk,tasks,contest_name,contest_host,contest_url,contest_deadline,contest_prize,repo_url,demo_url,notes,hack_id,contest_url_key,deadline_at,contest_deadline_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(
         id,
@@ -683,6 +705,60 @@ export const queries = {
     const now = ts || new Date().toISOString().slice(11, 19);
     const info = db.prepare('INSERT INTO agent_log (ts,lv,text) VALUES (?,?,?)').run(now, lv || 'info', text);
     return { id: info.lastInsertRowid, ts: now, lv: lv || 'info', text };
+  },
+  /* Drop log rows older than `days` (a number, or 0 / null / undefined to
+   * keep everything). Returns the number of rows removed. Safe to call
+   * repeatedly — at startup and on a daily timer. */
+  pruneAgentLog: (days) => {
+    const n = Number(days);
+    if (!n || n <= 0) return 0;
+    /* `created_at` is the canonical time. `agent_log` has rows going back
+     * to the seed with no `created_at` value; those survive the prune
+     * (IS NOT NULL guard) so we never accidentally delete a pre-migration
+     * demo row. */
+    const cutoff = new Date(Date.now() - n * 86400_000).toISOString().slice(0, 19);
+    const info = db.prepare('DELETE FROM agent_log WHERE created_at IS NOT NULL AND created_at < ?').run(cutoff);
+    return info.changes || 0;
+  },
+
+  /* Notifications — a small in-DB message log. The rules engine in
+   * `server/notifications.mjs` decides what gets inserted; the API in
+   * `server/index.mjs` exposes read / mark-read. */
+  appendNotification: ({ kind, title, body = '', link = '', source_id = '' }) => {
+    if (!kind || !title) return null;
+    /* Dedupe: never insert two notifications with the same (kind, source_id).
+     * That's how we avoid re-firing the same "deadline in 48h" warning
+     * on every server boot. */
+    if (source_id) {
+      const existing = db.prepare('SELECT id FROM notifications WHERE kind = ? AND source_id = ?').get(kind, source_id);
+      if (existing) return { id: existing.id, deduped: true };
+    }
+    const info = db.prepare('INSERT INTO notifications (kind, title, body, link, source_id) VALUES (?, ?, ?, ?, ?)')
+      .run(kind, title, body, link, source_id);
+    return { id: info.lastInsertRowid, deduped: false };
+  },
+  allNotifications: ({ includeRead = true, limit = 50 } = {}) => {
+    const where = includeRead ? '' : 'WHERE read_at = \'\'';
+    return db.prepare(`SELECT * FROM notifications ${where} ORDER BY id DESC LIMIT ?`).all(limit);
+  },
+  unreadNotificationCount: () => {
+    return db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE read_at = ''").get().n || 0;
+  },
+  markNotificationRead: (id) => {
+    const info = db.prepare("UPDATE notifications SET read_at = datetime('now') WHERE id = ? AND read_at = ''").run(Number(id));
+    return { id: Number(id), changed: info.changes || 0 };
+  },
+  markAllNotificationsRead: () => {
+    const info = db.prepare("UPDATE notifications SET read_at = datetime('now') WHERE read_at = ''").run();
+    return { changed: info.changes || 0 };
+  },
+  deleteNotification: (id) => {
+    db.prepare('DELETE FROM notifications WHERE id = ?').run(Number(id));
+    return { id: Number(id), deleted: true };
+  },
+  pruneNotifications: ({ maxAgeDays = 30 } = {}) => {
+    const cutoff = new Date(Date.now() - maxAgeDays * 86400_000).toISOString().slice(0, 19);
+    return db.prepare('DELETE FROM notifications WHERE created_at < ?').run(cutoff).changes || 0;
   },
 
   allSources: () => db.prepare('SELECT * FROM sources ORDER BY enabled DESC, id DESC').all().map((row) => ({ ...row, enabled: !!row.enabled })),

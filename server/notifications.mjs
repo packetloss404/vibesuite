@@ -1,0 +1,137 @@
+/**
+ * In-app notification system.
+ *
+ * The bus already broadcasts every agent log event. The notification
+ * engine subscribes to that stream and inserts `notifications` rows for
+ * the four rules that the user actually wants to know about:
+ *
+ *   - event_new         — a new contest/hackathon was added by a worker
+ *   - worker_error      — a worker hit an error (level 'bad')
+ *   - event_soon        — a tracked contest starts within the next 24h
+ *   - submission_soon   — a tracked submission's deadline is within 48h
+ *
+ * Dedupe is done at insert time in `appendNotification`: we never create
+ * two notifications with the same (kind, source_id). That's how
+ * `event_soon` and `submission_soon` stay quiet after the first fire.
+ *
+ * The "soon" rules are checked at boot and on a periodic timer. The
+ * "new" and "error" rules are event-driven (subscribe to the bus).
+ */
+
+import { bus, log } from './bus.mjs';
+import { queries, db } from './db.mjs';
+
+const INTERVAL_MS = 30 * 60_000; // 30 min — re-check "soon" rules this often
+
+let timer = null;
+
+function hoursFromNow(iso) {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return null;
+  return (t - Date.now()) / 3_600_000;
+}
+
+function ruleEventNew(row) {
+  if (!row || !row.lv || row.lv === 'bad') return;
+  const text = String(row.text || '');
+  /* Worker log lines that signal "I just added a new contest". */
+  if (!/\+\d+\s*new\b/i.test(text) && !/^hackathon added/i.test(text)) return;
+  /* The text usually includes the contest name. Try to extract it for
+   * a friendlier title. */
+  const m = text.match(/\+\d+\s*new(?:\s+hackathons?)?[:\s—–-]+(.+)$/i)
+        || text.match(/^hackathon added[:\s—–-]+(.+)$/i);
+  const title = m ? `New contest: ${m[1].trim()}` : 'New contest tracked';
+  queries.appendNotification({
+    kind: 'event_new',
+    title,
+    body: text,
+    link: '#contests',
+    source_id: `log:${row.id}`,
+  });
+}
+
+function ruleWorkerError(row) {
+  if (!row || row.lv !== 'bad') return;
+  queries.appendNotification({
+    kind: 'worker_error',
+    title: 'Worker error',
+    body: String(row.text || '').slice(0, 200),
+    link: '#admin',
+    source_id: `err:${row.id}`,
+  });
+}
+
+function ruleEventSoon() {
+  const now = Date.now();
+  const rows = db.prepare("SELECT id, name, starts_at FROM hacks WHERE hidden = 0 AND starts_at != ''").all();
+  for (const h of rows) {
+    const h2 = hoursFromNow(h.starts_at);
+    if (h2 == null) continue;
+    if (h2 < 0 || h2 > 24) continue;
+    queries.appendNotification({
+      kind: 'event_soon',
+      title: `Starts within 24h: ${h.name}`,
+      body: `Starts at ${h.starts_at}.`,
+      link: '#contests',
+      source_id: `h:${h.id}`,
+    });
+  }
+}
+
+function ruleSubmissionSoon() {
+  const now = Date.now();
+  const rows = db.prepare("SELECT id, title, deadline_at FROM entries WHERE deadline_at != '' AND stage != 'Submitted'").all();
+  for (const e of rows) {
+    const h2 = hoursFromNow(e.deadline_at);
+    if (h2 == null) continue;
+    if (h2 < 0 || h2 > 48) continue;
+    queries.appendNotification({
+      kind: 'submission_soon',
+      title: `Deadline in <48h: ${e.title}`,
+      body: `Due at ${e.deadline_at}.`,
+      link: '#entries',
+      source_id: `e:${e.id}`,
+    });
+  }
+}
+
+function checkSoonRules() {
+  try {
+    ruleEventSoon();
+    ruleSubmissionSoon();
+  } catch (e) {
+    log('bad', `notif: soon-check failed: ${e.message}`);
+  }
+}
+
+let busHandler = null;
+
+export function start() {
+  if (busHandler) return;
+  /* Subscribe to bus 'log' events. `appendLog` already wrote the row;
+   * we just decide if it should also become a notification. */
+  busHandler = (row) => {
+    try {
+      ruleEventNew(row);
+      ruleWorkerError(row);
+    } catch (e) {
+      /* Don't crash the bus on a notification rule error. */
+      console.error('[notif] rule error:', e.message);
+    }
+  };
+  bus.on('log', busHandler);
+  /* Run the "soon" rules now and on a timer. */
+  checkSoonRules();
+  timer = setInterval(checkSoonRules, INTERVAL_MS);
+  /* Prune old notifications on the same cadence. */
+  setTimeout(() => {
+    try { queries.pruneNotifications({ maxAgeDays: 30 }); } catch {}
+  }, 5000);
+  log('info', `notif: started — soon-check every ${Math.round(INTERVAL_MS / 60_000)} min`);
+}
+
+export function stop() {
+  if (busHandler) { bus.off('log', busHandler); busHandler = null; }
+  if (timer) { clearInterval(timer); timer = null; }
+}

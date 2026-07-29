@@ -11,6 +11,8 @@ import { dirname, join, resolve } from 'node:path';
 import { canonicalUrlKey, queries } from './db.mjs';
 import { bus, log } from './bus.mjs';
 import { startAll, runOne, status as workerStatus } from './workers/index.mjs';
+import * as notifications from './notifications.mjs';
+import { entriesToCsv, csvToEntries } from './csv.mjs';
 
 const FETCH_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 
@@ -160,6 +162,19 @@ app.get('/api/log/stream', (c) => {
   });
 });
 
+/* Notifications */
+app.get('/api/notifications', (c) => {
+  const includeRead = c.req.query('includeRead') === '1';
+  const limit = Math.max(1, Math.min(200, Number(c.req.query('limit')) || 50));
+  return c.json({
+    items: queries.allNotifications({ includeRead, limit }),
+    unread: queries.unreadNotificationCount(),
+  });
+});
+app.post('/api/notifications/read-all', (c) => c.json(queries.markAllNotificationsRead()));
+app.post('/api/notifications/:id/read', (c) => c.json(queries.markNotificationRead(c.req.param('id'))));
+app.delete('/api/notifications/:id', (c) => c.json(queries.deleteNotification(c.req.param('id'))));
+
 // Mutations — hacks
 app.post('/api/hacks/:id/register', (c) => {
   const r = queries.toggleHackRegistered(c.req.param('id'));
@@ -244,6 +259,50 @@ app.patch('/api/entries/:id/tasks/:idx', (c) => {
   return r ? c.json(r) : c.json({ error: 'not found' }, 404);
 });
 app.delete('/api/entries/:id', (c) => c.json(queries.deleteEntry(c.req.param('id'))));
+
+/* CSV export — a flat RFC 4180 file with the entry columns. Use
+ * `?includeSubmitted=0` to drop the archive. */
+app.get('/api/entries/export.csv', (c) => {
+  const includeSubmitted = c.req.query('includeSubmitted') !== '0';
+  const all = queries.allEntries();
+  const rows = includeSubmitted ? all : all.filter((e) => e.stage !== 'Submitted');
+  c.header('Content-Type', 'text/csv; charset=utf-8');
+  c.header('Content-Disposition', `attachment; filename="vibesuite-entries-${new Date().toISOString().slice(0, 10)}.csv"`);
+  return c.body(entriesToCsv(rows));
+});
+
+/* CSV import — POST a CSV body. Returns a summary of what was inserted
+ * and any per-row warnings. Existing entries (matched by `id` in the
+ * CSV) are updated via createEntry's allowDuplicate flow; rows with
+ * no id create new entries. */
+app.post('/api/entries/import', async (c) => {
+  const text = await c.req.text();
+  const { entries, warnings } = csvToEntries(text);
+  const existing = new Map(queries.allEntries().map((e) => [e.id, e]));
+  let created = 0, updated = 0, failed = 0;
+  const createdIds = [];
+  for (const incoming of entries) {
+    try {
+      /* If the row carries an `id` and we already have a row with that
+       * id, this is an upsert. Pass the id through as `existing_id` so
+       * createEntry uses INSERT OR REPLACE; otherwise let createEntry
+       * mint a fresh id. */
+      const dup = incoming.id && existing.has(incoming.id);
+      const row = queries.createEntry({
+        ...incoming,
+        existing_id: dup ? incoming.id : '',
+        allowDuplicate: true,
+      });
+      if (dup) updated++; else created++;
+      createdIds.push(row.id);
+    } catch (e) {
+      failed++;
+      warnings.push(`row "${incoming.title}": ${e.message}`);
+    }
+  }
+  log('ok', `csv import — ${created} new, ${updated} updated, ${failed} failed`);
+  return c.json({ created, updated, failed, warnings, ids: createdIds });
+});
 
 app.post('/api/import-url', async (c) => {
   const body = await c.req.json().catch(() => ({}));
@@ -401,8 +460,20 @@ app.use('/*', serveStatic({ root: './' }));
 app.get('/', serveStatic({ path: './index.html' }));
 
 const port = Number(process.env.PORT || 9080);
+
+/* Prune old agent_log rows on boot. Opt-out by setting
+ * VH_LOG_RETENTION_DAYS=0 (keeps everything; useful for debugging). */
+const logRetentionDays = Number(process.env.VH_LOG_RETENTION_DAYS || 30);
+try {
+  const pruned = queries.pruneAgentLog(logRetentionDays);
+  if (pruned > 0) console.log(`[db] pruned ${pruned} log rows older than ${logRetentionDays} days`);
+} catch (e) {
+  console.warn('[db] log prune skipped:', e.message);
+}
+
 serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => {
   console.log(`vibesuite listening on http://127.0.0.1:${info.port}`);
   log('ok', `server started on :${info.port}`);
   if (process.env.VH_WORKERS !== 'off') startAll();
+  notifications.start();
 });

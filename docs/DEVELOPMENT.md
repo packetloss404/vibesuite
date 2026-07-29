@@ -108,12 +108,23 @@ git config core.fileMode false
 
 ## Testing
 
-There are no automated tests today. Suggested spots to add them first:
+`npm test` runs `node --test "test/**/*.test.mjs"`. The suite covers:
 
-- `server/lib.mjs` — pure functions, no I/O. Trivial to unit test.
-- `server/db.mjs` — needs an in-memory or temp-file SQLite fixture.
-- `server/workers/*` — benefit from fixture HTML/JSON snapshots so
-  the parse rules are pinned even when the upstream sites change.
+- `test/lib.test.mjs` — `server/lib.mjs` (year / URL helpers). 16
+  tests, pure functions, no setup.
+- `test/db.test.mjs` — `server/db.mjs`. Runs against a temp-file
+  SQLite with `VH_NO_SEED=1`. Covers log retention, hack/entry
+  CRUD, canonical URL normalization, `gitRemoteKey`, deadline
+  parsing. 10 tests.
+- `test/csv.test.mjs` — `server/csv.mjs`. Round-trip, escaping,
+  clamping, blank rows, missing titles. 8 tests.
 
-A future PR could add a `test/` folder and wire `npm test` to `node --test`.
-If you do, keep the convention of running on Node 20+ with no transpiler.
+When adding a new test file: put it under `test/` with a `.test.mjs`
+suffix, and the glob picks it up automatically. Use `node:test` and
+`node:assert/strict` (no transpiler needed; Node 20+).
+
+When adding tests that need the DB: set `process.env.VH_DB_PATH` to a
+temp path *before* the dynamic `import('../server/db.mjs')` — ESM
+hoists `import` statements to the top of the module, so a static
+`import` would race the env-var set. The `test/db.test.mjs` file is
+the canonical example.

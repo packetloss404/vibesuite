@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch server/index.mjs",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

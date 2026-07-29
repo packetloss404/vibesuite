@@ -5,6 +5,52 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 ## Unreleased
 
 ### Added
+- **In-app notifications system.** New `notifications` table;
+  rules engine in `server/notifications.mjs` subscribes to the bus and
+  fires four kinds: `event_new` (a worker added a new contest),
+  `worker_error` (a worker logged at level `bad`), `event_soon`
+  (a tracked contest starts within 24h), `submission_soon` (a
+  submission's deadline is within 48h). The "soon" rules re-check
+  every 30 min and dedupe by `(kind, source_id)`. The bell in the top
+  bar got a full rewrite: unread count badge, auto-refresh every 20s,
+  per-kind color, click-to-navigate via `link` (in-app hash routes
+  jump straight there; external URLs open in a new tab), `mark all
+  read` button. Routes: `GET /api/notifications`,
+  `POST /api/notifications/:id/read`, `POST /api/notifications/read-all`,
+  `DELETE /api/notifications/:id`.
+- **CSV import / export for entries.** `server/csv.mjs` does an
+  RFC 4180 round-trip; sub-list fields (team, tasks) are pipe-
+  separated inside a single cell so the file stays spreadsheet-
+  friendly. Tasks use `[x]` prefix for done. Routes:
+  `GET /api/entries/export.csv` (downloads a file with the filename
+  `vibesuite-entries-YYYY-MM-DD.csv`),
+  `POST /api/entries/import` (accepts a CSV body, returns a summary).
+  Submissions page gets `export CSV` and `import CSV` buttons in the
+  actions bar.
+- **`npm test` runs the suite.** 24 tests across
+  `test/lib.test.mjs` (year / URL helpers), `test/db.test.mjs`
+  (log retention, hack/entry CRUD, canonical URL normalization,
+  gitRemoteKey, deadline parsing — runs against a temp-file SQLite
+  with `VH_NO_SEED=1`), and `test/csv.test.mjs` (round-trip,
+  escaping, clamping, blank rows, missing titles).
+- **Agent-log retention.** New `pruneAgentLog(days)` query in
+  `db.mjs`; called once on server boot with `VH_LOG_RETENTION_DAYS`
+  (default `30`, set `0` to opt out). Drops rows with a
+  non-null `created_at` older than the cutoff. Pre-migration rows
+  with `created_at = NULL` are preserved.
+- **Keyboard shortcut for the app switcher.** `g 1` / `g 2` / `g 3`
+  toggle Vibehack / Both / Vibetrack. Lives in the existing `g`-prefix
+  handler in `src/app.jsx`. Also added a `meta/ctrl/alt` guard so
+  browser shortcuts (Cmd-1, Cmd-2 for tab switching) keep working.
+- **"Test connection" button on each source row.** A `ping` button
+  in Admin → Sources. Does a HEAD with a 5s `AbortController` timeout;
+  for luma rows resolves to `https://lu.ma/<slug>`. Reports back via
+  toast with the response code + wall time.
+- **One-click "hide all meetups"** in the Admin sources panel. Matches
+  the luma worker's noise patterns (meetup, happy hour, tinkerers,
+  build club, founders, summit, panel) against every contest's `host`
+  field, and toggles `hidden=1` on each match. Useful after the
+  initial seed to clean up the table in one go.
 - **Profile menu + dark mode.** A circular avatar in the top bar opens a
   dropdown with **Settings** (opens the existing Tweaks panel), **Light /
   Dark** (real toggle — the whole palette swaps), and **Change password**
