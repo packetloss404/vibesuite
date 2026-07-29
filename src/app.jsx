@@ -30,6 +30,37 @@ function defaultRouteForApp(app) {
   return APP_MODULES[app]?.defaultRoute || 'contests';
 }
 
+/* Worker status — polled once, shared with everyone that needs it.
+ * `useAgents()` is a hook consumed by Sidebar (footer pulse) and
+ * AgentAdminPanel / AdminLogPanel (status table). Without this context
+ * those panels were reading a window-level global that only updated
+ * when the Sidebar happened to be mounted, so the Admin views showed
+ * stale status between mutations. */
+const AgentsContext = React.createContext([]);
+function AgentsProvider({ children }) {
+  const [agents, setAgents] = useState([]);
+  useEffect(() => {
+    let abort = false;
+    const poll = async () => {
+      try {
+        const r = await fetch('/api/workers/status');
+        const rows = await r.json();
+        if (!abort) setAgents(Array.isArray(rows) ? rows : []);
+      } catch {}
+    };
+    poll();
+    const id = setInterval(poll, 8000);
+    return () => { abort = true; clearInterval(id); };
+  }, []);
+  return React.createElement(AgentsContext.Provider, { value: agents }, children);
+}
+function useAgents() {
+  return React.useContext(AgentsContext);
+}
+
+/* Expose on window so cross-file consumers (modules.jsx) can call it. */
+Object.assign(window, { useAgents });
+
 function AppSwitcher({ app, setApp }) {
   const opts = [
     { k: 'vibehack',  l: 'Vibehack' },
@@ -71,20 +102,7 @@ function Sidebar({ route, go, app, setApp }) {
     else groups.push({ app: m.app, label: APP_MODULES[m.app].label, items: [m] });
   }
 
-  const [agents, setAgents] = useState([]);
-  useEffect(() => {
-    let abort = false;
-    const poll = async () => {
-      try {
-        const r = await fetch('/api/workers/status');
-        const rows = await r.json();
-        if (!abort) { setAgents(rows); window.__vh_agents = rows; }
-      } catch {}
-    };
-    poll();
-    const id = setInterval(poll, 8000);
-    return () => { abort = true; clearInterval(id); };
-  }, []);
+  const agents = useAgents();
 
   return (
     <aside className="sb">
@@ -386,7 +404,7 @@ function App() {
   }, [app]);
 
   return (
-    <>
+    <AgentsProvider>
       <Sidebar route={route} go={go} app={app} setApp={setApp} />
       <main className="main" data-screen-label={'VH · ' + route}>
         <TopBar route={route} go={go} />
@@ -395,7 +413,7 @@ function App() {
         {route === 'repos'     && <Repos />}
         {route === 'admin'     && <AdminPanel />}
       </main>
-    </>
+    </AgentsProvider>
   );
 }
 
