@@ -4,6 +4,13 @@
 
 const ROUTES = new Set(['contests', 'entries', 'repos', 'admin']);
 
+/* Which routes belong to which merged-in app. Used to filter the sidebar
+ * and to auto-reroute when the current route is hidden by the current app. */
+const APP_MODULES = {
+  vibehack:  { label: 'Vibehack',  routes: ['contests', 'entries', 'admin'], defaultRoute: 'contests' },
+  vibetrack: { label: 'Vibetrack', routes: ['repos'],                          defaultRoute: 'repos' },
+};
+
 function normalizeRoute(value) {
   const route = String(value || '').replace(/^#\/?/, '');
   if (route === 'credits') return 'entries';
@@ -12,13 +19,57 @@ function normalizeRoute(value) {
   return ROUTES.has(route) ? route : 'contests';
 }
 
-function Sidebar({ route, go }) {
-  const modules = [
-    { k:'contests',  l:'Contests',     kbd:'G C' },
-    { k:'entries',   l:'Submissions',  kbd:'G E' },
-    { k:'repos',     l:'Repos',        kbd:'G R' },
-    { k:'admin',     l:'Admin',        kbd:'G A' },
+/* Routes that the current `app` mode is allowed to show. 'both' = all of them. */
+function routesForApp(app) {
+  if (app === 'both') return Array.from(ROUTES);
+  return APP_MODULES[app]?.routes || Array.from(ROUTES);
+}
+
+function defaultRouteForApp(app) {
+  if (app === 'both') return 'contests';
+  return APP_MODULES[app]?.defaultRoute || 'contests';
+}
+
+function AppSwitcher({ app, setApp }) {
+  const opts = [
+    { k: 'vibehack',  l: 'Vibehack' },
+    { k: 'both',      l: 'Both' },
+    { k: 'vibetrack', l: 'Vibetrack' },
   ];
+  return (
+    <div className="app-switcher" role="group" aria-label="Which app's modules to show">
+      {opts.map((opt) => (
+        <button
+          key={opt.k}
+          type="button"
+          aria-pressed={app === opt.k ? 'true' : 'false'}
+          title={opt.k === 'both' ? 'Show Vibehack + Vibetrack modules' : `Show only ${opt.l} modules`}
+          onClick={() => setApp(opt.k)}
+        >{opt.l}</button>
+      ))}
+    </div>
+  );
+}
+
+function Sidebar({ route, go, app, setApp }) {
+  /* Module list with an `app` tag so the switcher can hide what's not in scope.
+   * Order here is the order they appear in the sidebar. */
+  const modules = [
+    { k:'contests',  l:'Contests',     kbd:'G C', app:'vibehack' },
+    { k:'entries',   l:'Submissions',  kbd:'G E', app:'vibehack' },
+    { k:'admin',     l:'Admin',        kbd:'G A', app:'vibehack' },
+    { k:'repos',     l:'Repos',        kbd:'G R', app:'vibetrack' },
+  ];
+  const visible = modules.filter((m) => app === 'both' || m.app === app);
+
+  /* Group the visible modules by app so the section headers stay meaningful
+   * even in 'both' mode. In single-app modes there's only one group. */
+  const groups = [];
+  for (const m of visible) {
+    const last = groups[groups.length - 1];
+    if (last && last.app === m.app) last.items.push(m);
+    else groups.push({ app: m.app, label: APP_MODULES[m.app].label, items: [m] });
+  }
 
   const [agents, setAgents] = useState([]);
   useEffect(() => {
@@ -42,16 +93,22 @@ function Sidebar({ route, go }) {
         <div className="sb-wordmark">vibesuite<span className="dim">/cmd</span></div>
       </div>
 
-      <div className="sb-section">Modules</div>
-      <nav className="sb-nav">
-        {modules.map(m => (
-          <button key={m.k} type="button" className="sb-item" aria-current={route===m.k ? 'page' : undefined} onClick={() => go(m.k)}>
-            <span className="dot" />
-            <span>{m.l}</span>
-            <span className="k">{m.kbd}</span>
-          </button>
-        ))}
-      </nav>
+      <AppSwitcher app={app} setApp={setApp} />
+
+      {groups.map((group) => (
+        <div key={group.app}>
+          <div className="sb-section">{group.label}</div>
+          <nav className="sb-nav" aria-label={`${group.label} modules`}>
+            {group.items.map(m => (
+              <button key={m.k} type="button" className="sb-item" aria-current={route===m.k ? 'page' : undefined} onClick={() => go(m.k)}>
+                <span className="dot" />
+                <span>{m.l}</span>
+                <span className="k">{m.kbd}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+      ))}
 
       <div className="sb-footer">
         <span className="pulse" />
@@ -279,11 +336,24 @@ function App() {
     if (window.location.hash) return hashRoute;
     return normalizeRoute(localStorage.getItem('vh:route') || 'contests');
   });
+  const [app, setApp] = useState(() => {
+    const stored = localStorage.getItem('vh:app');
+    return stored === 'vibehack' || stored === 'vibetrack' || stored === 'both' ? stored : 'both';
+  });
   const [, bump] = useState(0);
   useEffect(() => {
     localStorage.setItem('vh:route', route);
     if (window.location.hash !== `#${route}`) window.history.replaceState(null, '', `#${route}`);
   }, [route]);
+  useEffect(() => {
+    localStorage.setItem('vh:app', app);
+  }, [app]);
+  /* If the active route isn't part of the current app mode (e.g. user
+   * switched to "Vibetrack" while looking at Admin), jump to that app's
+   * default landing page so the page never looks empty. */
+  useEffect(() => {
+    if (!routesForApp(app).includes(route)) setRoute(defaultRouteForApp(app));
+  }, [app, route]);
   useEffect(() => {
     const onHash = () => setRoute(normalizeRoute(window.location.hash));
     window.addEventListener('hashchange', onHash);
@@ -296,25 +366,28 @@ function App() {
   }, []);
   const go = (k) => setRoute(normalizeRoute(k));
 
-  // Keyboard shortcuts — G then C/E/A
+  // Keyboard shortcuts — G then C/E/R/A. Only fires for routes the current
+  // app mode exposes, so the user can't accidentally navigate to a hidden
+  // module via the keyboard.
   useEffect(() => {
     let gPending = 0;
+    const allowed = routesForApp(app);
     const onKey = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'g' || e.key === 'G') { gPending = Date.now(); return; }
       if (gPending && Date.now() - gPending < 1200) {
         const m = { c:'contests', e:'entries', r:'repos', a:'admin' }[e.key.toLowerCase()];
-        if (m) { setRoute(m); e.preventDefault(); gPending = 0; }
+        if (m && allowed.includes(m)) { setRoute(m); e.preventDefault(); gPending = 0; }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [app]);
 
   return (
     <>
-      <Sidebar route={route} go={go} />
+      <Sidebar route={route} go={go} app={app} setApp={setApp} />
       <main className="main" data-screen-label={'VH · ' + route}>
         <TopBar route={route} go={go} />
         {route === 'contests'  && <Contests />}

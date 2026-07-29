@@ -86,7 +86,36 @@
   .sb-wordmark { font-family: var(--mono); font-weight: 600; font-size: 13px; letter-spacing: -0.01em; }
   .sb-wordmark .dim { color: var(--fg-3); font-weight: 500; }
   .sb-section { padding: 14px 10px 6px; font-family: var(--mono); font-size: 10.5px; color: var(--fg-3); text-transform: uppercase; letter-spacing: 0.08em; }
+  .sb-section:first-child { padding-top: 8px; }
   .sb-nav { display: flex; flex-direction: column; gap: 1px; padding: 0 8px; }
+
+  /* app switcher (segmented control) — lives below the brand */
+  .app-switcher {
+    display: flex;
+    padding: 10px 12px 4px;
+    border-bottom: 1px solid var(--border);
+    gap: 4px;
+  }
+  .app-switcher button {
+    flex: 1;
+    border: 1px solid var(--border-2);
+    background: var(--bg);
+    color: var(--fg-2);
+    padding: 5px 6px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: background 80ms, color 80ms, border-color 80ms;
+  }
+  .app-switcher button:hover { background: var(--bg-3); color: var(--fg); }
+  .app-switcher button[aria-pressed="true"] {
+    background: var(--accent-weak);
+    color: var(--accent);
+    border-color: var(--accent-weak-2);
+  }
   .sb-item {
     display: flex; align-items: center; gap: 10px;
     padding: 7px 10px; border-radius: 6px;
