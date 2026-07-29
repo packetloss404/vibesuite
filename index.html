@@ -37,6 +37,26 @@
     --accent-fg: white;
   }
 
+  /* dark theme — warm-tinted dark, not a pure-black invert.
+     Triggered by html[data-theme="dark"]. Light is the default (no attr). */
+  html[data-theme="dark"] {
+    --bg: oklch(17% 0.005 80);
+    --bg-2: oklch(21% 0.005 80);
+    --bg-3: oklch(25% 0.006 80);
+    --border: oklch(30% 0.006 80);
+    --border-2: oklch(38% 0.007 80);
+    --fg: oklch(94% 0.006 80);
+    --fg-2: oklch(76% 0.008 80);
+    --fg-3: oklch(58% 0.008 80);
+    --fg-4: oklch(42% 0.008 80);
+
+    /* semantics — slightly desaturated to read better on dark */
+    --ok: oklch(70% 0.13 150);
+    --warn: oklch(78% 0.14 75);
+    --bad: oklch(68% 0.16 27);
+    --info: oklch(70% 0.13 240);
+  }
+
   /* tweak variants */
   html[data-accent="indigo"] {
     --accent: oklch(55% 0.18 268);
@@ -295,6 +315,76 @@
   }
   .tw-toggle:hover { filter: brightness(1.1); }
 
+  /* profile avatar + dropdown (in the top bar) */
+  .profile {
+    width: 28px; height: 28px; border-radius: 99px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    display: grid; place-items: center;
+    font-family: var(--mono);
+    font-size: 12px; font-weight: 600;
+    letter-spacing: 0.02em;
+    border: 1px solid transparent;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  .profile:hover { filter: brightness(0.95); }
+  .profile[aria-expanded="true"] { box-shadow: 0 0 0 1px var(--accent); }
+
+  .profile-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 45;
+    width: 240px;
+    background: var(--bg);
+    border: 1px solid var(--border-2);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px -10px oklch(0% 0 0 / 0.18);
+    padding: 6px;
+    font-family: var(--sans);
+  }
+  .profile-menu .pm-hd {
+    padding: 8px 10px 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  .profile-menu .pm-name {
+    font-weight: 600; font-size: 13px; color: var(--fg);
+  }
+  .profile-menu .pm-sub {
+    font-family: var(--mono); font-size: 11px; color: var(--fg-3); margin-top: 2px;
+  }
+  .profile-menu button.pm-item {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 6px;
+    text-align: left;
+    font-size: 13px;
+    color: var(--fg);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .profile-menu button.pm-item:hover { background: var(--bg-2); }
+  .profile-menu button.pm-item .pm-k {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--fg-4);
+  }
+  .profile-menu .pm-sep {
+    height: 1px; background: var(--border); margin: 4px 6px;
+  }
+  .profile-menu .pm-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px;
+    font-size: 13px;
+    color: var(--fg);
+  }
+  .profile-menu .pm-row .pm-row-label { flex: 1; }
+  .profile-menu .pm-row .pm-row-hint {
+    font-family: var(--mono); font-size: 10.5px; color: var(--fg-4);
+  }
+
   /* misc */
   .dim { color: var(--fg-3); }
   .muted { color: var(--fg-4); }
@@ -443,6 +533,13 @@
         </div>
       </div>
       <div class="tw-row">
+        <div class="lbl">Theme</div>
+        <div class="tw-opts" data-tw="theme">
+          <button class="tw-opt" type="button" data-v="light">Light</button>
+          <button class="tw-opt" type="button" data-v="dark">Dark</button>
+        </div>
+      </div>
+      <div class="tw-row">
         <div class="lbl">Agent feed</div>
         <div class="tw-opts" data-tw="feed">
           <button class="tw-opt" type="button" data-v="on">Live</button>
@@ -463,8 +560,8 @@
 
 <script>
   // Tweaks state + persistence
-  const TWEAK_KEYS = ['accent','density','feed'];
-  const TWEAK_DEFAULTS = { accent: 'green', density: 'standard', feed: 'on' };
+  const TWEAK_KEYS = ['accent','density','feed','theme'];
+  const TWEAK_DEFAULTS = { accent: 'green', density: 'standard', feed: 'on', theme: 'light' };
   const state = { ...TWEAK_DEFAULTS };
 
   // Load from localStorage
@@ -477,6 +574,8 @@
     document.documentElement.setAttribute('data-accent', state.accent);
     document.documentElement.setAttribute('data-density', state.density);
     document.documentElement.setAttribute('data-feed', state.feed);
+    if (state.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
     document.querySelectorAll('.tw-opts').forEach(grp => {
       const k = grp.getAttribute('data-tw');
       grp.querySelectorAll('.tw-opt').forEach(o => {
@@ -507,6 +606,17 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') openTweaks(false);
   });
+
+  /* Expose a small tweaks API for the React side. The tweaks panel itself
+   * is still driven by the inline script — this just lets the profile menu
+   * (and future code) read current values and set them programmatically. */
+  window.__vh_tweaks = {
+    get: (k) => state[k],
+    set: (k, v) => { state[k] = v; applyTweaks(); },
+    open: () => openTweaks(true),
+    close: () => openTweaks(false),
+    keys: TWEAK_KEYS.slice(),
+  };
 </script>
 
 </body>
