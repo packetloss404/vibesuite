@@ -22,7 +22,8 @@ for (const name of Object.keys(workers)) {
   statusMap[name] = { name, state: 'idle', lastRun: null, lastResult: null, lastError: null, runs: 0 };
 }
 
-/** Call this from runOne AND (eventually) from inside workers to track. */
+/** Wrap a worker's run() so its state, timing, and last error get tracked.
+ *  States: 'busy' (running now), 'idle' (last tick OK), 'error' (last tick failed). */
 async function track(name, fn) {
   const s = statusMap[name];
   if (!s) throw new Error('unknown worker: ' + name);
@@ -33,7 +34,7 @@ async function track(name, fn) {
     s.lastResult = r;
     s.lastError = null;
     s.runs++;
-    s.state = 'running';
+    s.state = 'idle';
     return r;
   } catch (e) {
     s.lastError = e.message;
@@ -49,9 +50,7 @@ export function status() {
       ? 'busy'
       : members.some((row) => row.state === 'error')
         ? 'error'
-        : members.some((row) => row.state === 'running')
-          ? 'running'
-          : 'idle';
+        : 'idle';
     const lastRun = members.map((row) => row.lastRun).filter(Boolean).sort().slice(-1)[0] || null;
     const lastError = members.map((row) => row.lastError).filter(Boolean).slice(-1)[0] || null;
     const runs = members.reduce((sum, row) => sum + (row.runs || 0), 0);
@@ -71,7 +70,6 @@ export function startAll() {
   for (const [name, w] of Object.entries(workers)) {
     try {
       w.start?.();
-      if (statusMap[name].state === 'idle') statusMap[name].state = 'running';
     } catch (e) {
       console.error(`[workers] ${name} failed to start:`, e);
       statusMap[name].lastError = e.message;

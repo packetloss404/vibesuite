@@ -7,12 +7,13 @@
 import puppeteer from 'puppeteer';
 import { canonicalUrlKey, db, normalizeDeadlineAt } from '../db.mjs';
 import { log } from '../bus.mjs';
+import { currentYear, hasPastYear, mentionsYear } from '../lib.mjs';
 
 const insStmt = db.prepare(`INSERT OR IGNORE INTO hacks
   (id,code,name,host,starts,ends,prize,tracks,status,registered,teammates,progress,you,due,source,source_url,location,attendance_mode,website,hidden,source_key,source_url_key,starts_at,ends_at,due_at)
   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
-const CURRENT_YEAR = new Date().getFullYear();
+const CURRENT_YEAR = currentYear();
 const SOURCE_HEALTH_COLUMNS = [
   ['last_run_at', "TEXT DEFAULT ''"],
   ['last_error_at', "TEXT DEFAULT ''"],
@@ -77,8 +78,8 @@ function fmtDay(v) {
   return isNaN(d.getTime()) ? '—' : d.toDateString().slice(4, 10);
 }
 
-function mentionsYear(value, year) {
-  return new RegExp(`\\b${year}\\b`).test(String(value || ''));
+function isPastEvent(value) {
+  return hasPastYear(value, currentYear());
 }
 
 function slugify(s) {
@@ -140,7 +141,7 @@ async function scrapeCerebralValley() {
 
   let added = 0;
   for (const ev of list) {
-    if (mentionsYear(ev.date, 2025)) continue;
+    if (isPastEvent(ev.date)) continue;
     const id = 'cv_' + slugify(ev.title);
     const info = insStmt.run(
       id, codeFor(ev.title, 'CV'), ev.title, 'Cerebral Valley',
@@ -222,7 +223,7 @@ async function scrapeLablab() {
   let total = 0;
   for (const card of cards) {
     const lines = card.text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
-    if (mentionsYear(card.text, 2025)) continue;
+    if (isPastEvent(card.text)) continue;
     const isFinished = /finished/i.test(lines[0] || '');
     if (isFinished && !mentionsYear(card.text, CURRENT_YEAR)) continue;
     const hackIdx = lines.findIndex((line) => /^HACKATHON$/i.test(line));

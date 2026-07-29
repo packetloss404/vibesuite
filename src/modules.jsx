@@ -970,7 +970,7 @@ function AgentAdminPanel() {
               <tr key={agent.name}>
                 <td data-label="Agent" style={{fontWeight:600}}>{agent.label || agent.name}</td>
                 <td data-label="Members" className="mono muted">{(agent.members || []).join(' · ')}</td>
-                <td data-label="Status"><Chip tone={agent.state === 'error' ? 'bad' : agent.state === 'busy' ? 'warn' : agent.state === 'running' ? 'ok' : ''}>{agent.state}</Chip></td>
+                <td data-label="Status"><Chip tone={agent.state === 'error' ? 'bad' : agent.state === 'busy' ? 'warn' : 'ok'}>{agent.state}</Chip></td>
                 <td data-label="Runs" className="mono">{agent.runs}</td>
                 <td data-label="Actions" style={{textAlign:'right'}}><button className="rowbtn" onClick={() => runAgent(agent)}>run now</button></td>
               </tr>

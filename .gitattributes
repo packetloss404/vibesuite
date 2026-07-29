@@ -1,0 +1,28 @@
+# Enforce LF line endings in the repo. Editors that disagree will be
+# overridden by Git on checkout. Pair with `.editorconfig`.
+* text=auto eol=lf
+
+# These are always LF regardless of platform.
+*.js   text eol=lf
+*.jsx  text eol=lf
+*.mjs  text eol=lf
+*.cjs  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.html text eol=lf
+*.css  text eol=lf
+*.svg  text eol=lf
+*.sh   text eol=lf
+
+# Native build artifacts that must not be normalized.
+*.node binary
+*.db   binary
+*.db-* binary
+*.png  binary
+*.jpg  binary
+*.gif  binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
