@@ -9,6 +9,8 @@ They now run as one Hono + SQLite server on one port, sharing a nav shell. A con
 submission and the local repo you're building it in are linked automatically by their
 git remote, so you can jump between "what am I submitting" and "where was I in the code".
 
+> See [CHANGELOG.md](./CHANGELOG.md) for what's new and what was fixed in each pass.
+
 ## Modules
 
 - `Contests` — tracked hackathons and vibe-coding contests, registration states, filters
@@ -33,6 +35,17 @@ npm start        # or: npm run dev   (watch mode)
 ```
 
 Open http://127.0.0.1:9080 · health check at `/healthz`.
+
+### First-run tips
+
+- The first `npm start` seeds demo contests, submissions, and repos into `vibesuite.db`.
+  Want an empty start? `VH_NO_SEED=1 npm start`.
+- The default repo-scan root is the parent of the Vibesuite directory
+  (so the folder *above* `vibesuite/`). Override with
+  `VIBETRACK_SCAN=/path/to/projects npm start` (comma-separated for multiple).
+- Static serving is locked down: the server refuses to serve `.env`, `.git`,
+  or any `*.db` / `*.sqlite*` file. Useful safety net for a single-user app
+  that already sits on a public-ish port.
 
 ## Environment Variables
 
@@ -83,3 +96,19 @@ single-user, no-auth tool. On first run it seeds demo contests/submissions; run 
 Combined from the standalone `vibehack` and `vibetrack` projects. Vibehack's Hono/SQLite
 stack is the host; Vibetrack's git-scan and repo model were ported into it as the `Repos`
 module and a `repos` table.
+
+## Development
+
+- Line endings are pinned to LF via `.editorconfig` and `.gitattributes`. If
+  you're on Windows and `git status` is showing every file as "modified", make
+  sure `core.autocrlf` is `false` (or `input`) for this repo, and that
+  `core.fileMode` is `false` so you don't see spurious 100755 ↔ 100644 diffs
+  from cross-platform checkouts. Both are recommended for this repo.
+- The frontend is intentionally a no-build-step React-via-Babel setup. Edits
+  in `src/*.jsx` are picked up on the next page reload; no `npm run build`
+  in the loop. If you add a new component, remember to attach it to `window`
+  at the bottom of its file (see `components.jsx` for the pattern) so other
+  files can reference it.
+- The server workers (`server/workers/*.mjs`) all export `run()` and
+  optional `start()` / `stop()`. `server/lib.mjs` is the right place for
+  helpers shared by more than one worker.

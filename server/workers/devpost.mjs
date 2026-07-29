@@ -11,6 +11,7 @@
  */
 import { canonicalUrlKey, db, normalizeDeadlineAt } from '../db.mjs';
 import { log } from '../bus.mjs';
+import { currentYear, hasPastYear } from '../lib.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0';
 
@@ -139,8 +140,8 @@ function devpostApiUrls() {
   return urls;
 }
 
-function mentionsYear(value, year) {
-  return new RegExp(`\\b${year}\\b`).test(String(value || ''));
+function isPastEvent(value) {
+  return hasPastYear(value, currentYear());
 }
 
 function statusFor(row) {
@@ -234,7 +235,7 @@ export async function run() {
       log('info', `scan.devpost API returned ${api.items.length} items`);
       for (const h of api.items) {
         const dateText = [h.submission_period_dates, h.start_date, h.starts_at, h.end_date, h.ends_at, h.deadline].filter(Boolean).join(' ');
-        if (mentionsYear(dateText, 2025)) continue;
+        if (isPastEvent(dateText)) continue;
         const period = parseSubmissionPeriod(h.submission_period_dates);
         rows.push({
           name: h.title || h.name || 'Untitled',
@@ -251,7 +252,7 @@ export async function run() {
       const items = await scrapeHtml();
       log('info', `scan.devpost HTML scrape returned ${items.length} items`);
       for (const h of items) {
-        if (mentionsYear([h.starts_txt, h.ends_txt].join(' '), 2025)) continue;
+        if (isPastEvent([h.starts_txt, h.ends_txt].join(' '))) continue;
         rows.push({ ...h, themes: ['AI'], deadline_ts: 0 });
       }
     }
