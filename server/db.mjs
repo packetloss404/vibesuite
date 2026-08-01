@@ -459,14 +459,6 @@ export const queries = {
     return { month, events };
   },
 
-  toggleHackRegistered: (id) => {
-    const row = db.prepare('SELECT registered FROM hacks WHERE id=?').get(id);
-    if (!row) return null;
-    const next = row.registered ? 0 : 1;
-    db.prepare('UPDATE hacks SET registered=?, registration_status=?, registered_at=? WHERE id=?')
-      .run(next, next ? 'registered' : 'candidate', next ? new Date().toISOString() : '', id);
-    return { id, registered: !!next, registration_status: next ? 'registered' : 'candidate' };
-  },
   createHack: ({
     name,
     host = '',

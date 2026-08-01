@@ -98,7 +98,8 @@ git config core.fileMode false
   make sure the `<script>` order in `index.html` puts the definer first.
 - **Scanner added nothing** — `mentionsYear` / `isPastEvent` filter is
   dynamic now, but the source might still be disabled in the `sources`
-  table. Check `GET /api/sources/health`.
+  table. Check `GET /api/sources` and look at the `enabled` field plus
+  the bot-status pill in Admin → Sources.
 - **`npm run dev` didn't reload after a server change** — the `--watch`
   flag is process-level; it doesn't pick up new files added while it's
   running. `Ctrl+C` and restart.
