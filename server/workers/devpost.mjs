@@ -12,6 +12,7 @@
 import { canonicalUrlKey, db, normalizeDeadlineAt } from '../db.mjs';
 import { log } from '../bus.mjs';
 import { currentYear, hasPastYear } from '../lib.mjs';
+import { ensureSourceHealthColumns, updateSourceHealth } from '../source-health.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0';
 
@@ -28,63 +29,11 @@ const insStmt = db.prepare(`INSERT OR IGNORE INTO hacks
 
 const SOURCE_KIND = 'devpost';
 const SOURCE_URL = 'https://devpost.com/hackathons';
-const SOURCE_HEALTH_COLUMNS = [
-  ['last_run_at', "TEXT DEFAULT ''"],
-  ['last_error_at', "TEXT DEFAULT ''"],
-  ['consecutive_failures', 'INTEGER DEFAULT 0'],
-  ['last_seen_count', 'INTEGER DEFAULT 0'],
-  ['last_added_count', 'INTEGER DEFAULT 0'],
-  ['last_updated_count', 'INTEGER DEFAULT 0'],
-  ['last_duration_ms', 'INTEGER DEFAULT 0'],
-];
-
-function ensureSourceHealthColumns() {
-  try {
-    const existing = new Set(db.prepare('PRAGMA table_info(sources)').all().map((row) => row.name));
-    for (const [name, definition] of SOURCE_HEALTH_COLUMNS) {
-      if (!existing.has(name)) db.exec(`ALTER TABLE sources ADD COLUMN ${name} ${definition}`);
-    }
-  } catch (e) {
-    log('bad', `scan.devpost health schema skipped: ${e.message}`);
-  }
-}
 
 ensureSourceHealthColumns();
 
-function sourceColumns() {
-  try { return new Set(db.prepare('PRAGMA table_info(sources)').all().map((row) => row.name)); }
-  catch { return new Set(); }
-}
-
-function updateSourceHealth({ ok, error = '', seen = 0, added = 0, updated = 0, durationMs = 0 }) {
-  const columns = sourceColumns();
-  const now = new Date().toISOString();
-  const sets = [];
-  const values = [];
-  const put = (column, value) => {
-    if (columns.has(column)) {
-      sets.push(`${column}=?`);
-      values.push(value);
-    }
-  };
-  put('last_checked_at', now);
-  put('last_run_at', now);
-  put('last_seen_count', seen);
-  put('last_added_count', added);
-  put('last_updated_count', updated);
-  put('last_duration_ms', durationMs);
-  if (ok) {
-    put('last_success_at', now);
-    put('last_error', '');
-    put('consecutive_failures', 0);
-  } else {
-    put('last_error_at', now);
-    put('last_error', String(error || '').slice(0, 500));
-    if (columns.has('consecutive_failures')) sets.push('consecutive_failures=COALESCE(consecutive_failures,0)+1');
-  }
-  if (sets.length === 0) return;
-  values.push(SOURCE_KIND, SOURCE_URL);
-  db.prepare(`UPDATE sources SET ${sets.join(', ')} WHERE kind=? AND url=?`).run(...values);
+function updateDevpostSourceHealth(args) {
+  return updateSourceHealth({ kind: SOURCE_KIND, url: SOURCE_URL, ...args });
 }
 
 function fmtDay(v) {
@@ -272,12 +221,12 @@ export async function run() {
       if (info.changes) added++;
     }
     const durationMs = Date.now() - startedAt;
-    updateSourceHealth({ ok: true, seen: rows.length, added, updated: 0, durationMs });
+    updateDevpostSourceHealth({ ok: true, seen: rows.length, added, updated: 0, durationMs });
     if (added > 0) log('ok', `scan.devpost +${added} new hackathons`);
     else log('info', `scan.devpost ${rows.length} seen, none new`);
     return { total: rows.length, added, updated: 0, durationMs, maxPages: MAX_PAGES, searchTerms: SEARCH_TERMS.length };
   } catch (e) {
-    updateSourceHealth({ ok: false, error: e.message, durationMs: Date.now() - startedAt });
+    updateDevpostSourceHealth({ ok: false, error: e.message, durationMs: Date.now() - startedAt });
     log('bad', `scan.devpost failed: ${e.message}`);
     return { error: e.message };
   }

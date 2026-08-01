@@ -10,6 +10,7 @@
  */
 import { canonicalUrlKey, db, normalizeDeadlineAt } from '../db.mjs';
 import { log } from '../bus.mjs';
+import { ensureSourceHealthColumns, updateSourceHealth } from '../source-health.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 
@@ -99,63 +100,10 @@ const insStmt = db.prepare(`INSERT OR IGNORE INTO hacks
   (id,code,name,host,starts,ends,prize,tracks,status,registered,teammates,progress,you,due,source,source_url,location,attendance_mode,website,hidden,source_key,source_url_key,starts_at,ends_at,due_at)
   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
-const SOURCE_HEALTH_COLUMNS = [
-  ['last_run_at', "TEXT DEFAULT ''"],
-  ['last_error_at', "TEXT DEFAULT ''"],
-  ['consecutive_failures', 'INTEGER DEFAULT 0'],
-  ['last_seen_count', 'INTEGER DEFAULT 0'],
-  ['last_added_count', 'INTEGER DEFAULT 0'],
-  ['last_updated_count', 'INTEGER DEFAULT 0'],
-  ['last_duration_ms', 'INTEGER DEFAULT 0'],
-];
-
-function ensureSourceHealthColumns() {
-  try {
-    const existing = new Set(db.prepare('PRAGMA table_info(sources)').all().map((row) => row.name));
-    for (const [name, definition] of SOURCE_HEALTH_COLUMNS) {
-      if (!existing.has(name)) db.exec(`ALTER TABLE sources ADD COLUMN ${name} ${definition}`);
-    }
-  } catch (e) {
-    log('bad', `scan.luma health schema skipped: ${e.message}`);
-  }
-}
-
 ensureSourceHealthColumns();
 
-function sourceColumns() {
-  try { return new Set(db.prepare('PRAGMA table_info(sources)').all().map((row) => row.name)); }
-  catch { return new Set(); }
-}
-
-function updateSourceHealth({ url, ok, error = '', seen = 0, added = 0, updated = 0, durationMs = 0 }) {
-  const columns = sourceColumns();
-  const now = new Date().toISOString();
-  const sets = [];
-  const values = [];
-  const put = (column, value) => {
-    if (columns.has(column)) {
-      sets.push(`${column}=?`);
-      values.push(value);
-    }
-  };
-  put('last_checked_at', now);
-  put('last_run_at', now);
-  put('last_seen_count', seen);
-  put('last_added_count', added);
-  put('last_updated_count', updated);
-  put('last_duration_ms', durationMs);
-  if (ok) {
-    put('last_success_at', now);
-    put('last_error', '');
-    put('consecutive_failures', 0);
-  } else {
-    put('last_error_at', now);
-    put('last_error', String(error || '').slice(0, 500));
-    if (columns.has('consecutive_failures')) sets.push('consecutive_failures=COALESCE(consecutive_failures,0)+1');
-  }
-  if (sets.length === 0) return;
-  values.push('luma', url);
-  db.prepare(`UPDATE sources SET ${sets.join(', ')} WHERE kind=? AND url=?`).run(...values);
+function updateLumaSourceHealth(args) {
+  return updateSourceHealth({ kind: 'luma', ...args });
 }
 
 function fmtDay(iso) {
@@ -316,7 +264,7 @@ export async function run() {
           total++;
           sourceSeen++;
         }
-        updateSourceHealth({ url: slug, ok: true, seen: sourceSeen, added: sourceAdded, durationMs: Date.now() - startedAt });
+        updateLumaSourceHealth({ url: slug, ok: true, seen: sourceSeen, added: sourceAdded, durationMs: Date.now() - startedAt });
         continue;
       }
       const entries = await listCalendarEvents(resolved.apiId);
@@ -334,10 +282,10 @@ export async function run() {
         sourceSeen++;
       }
       log('info', `scan.luma ${resolved.slug}: ${entries.length} events (${hackish} hackish)`);
-      updateSourceHealth({ url: slug, ok: true, seen: sourceSeen, added: sourceAdded, durationMs: Date.now() - startedAt });
+      updateLumaSourceHealth({ url: slug, ok: true, seen: sourceSeen, added: sourceAdded, durationMs: Date.now() - startedAt });
     } catch (e) {
       failures++;
-      updateSourceHealth({ url: slug, ok: false, error: e.message, seen: sourceSeen, added: sourceAdded, durationMs: Date.now() - startedAt });
+      updateLumaSourceHealth({ url: slug, ok: false, error: e.message, seen: sourceSeen, added: sourceAdded, durationMs: Date.now() - startedAt });
       log('bad', `scan.luma ${slug} failed: ${e.message}`);
     }
   }
