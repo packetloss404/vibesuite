@@ -21,8 +21,11 @@ function hackFormState(hack = null) {
     due: hack?.due || '',
     prize: hack?.prize || '—',
     sourceUrl: hack?.source_url || '',
-    registered: !!hack?.registered || ['registered', 'submitted'].includes(registrationStatus),
+    teammates: hack?.teammates ?? 0,
     registrationStatus,
+    registrationUrl: hack?.registration_url || '',
+    registrationNotes: hack?.registration_notes || '',
+    registered: !!hack?.registered || ['registered', 'submitted'].includes(registrationStatus),
     hidden: !!hack?.hidden,
     tracksRaw: (hack?.tracks || []).join(', '),
   };
@@ -84,17 +87,31 @@ function openEntriesRoute(entry = null) {
   window.location.hash = '#entries';
 }
 
+/* Mirror of `openEntriesRoute` for the Repos side. The two helpers
+ * together make the cross-app link bidirectional: a submission can jump
+ * to its tracked repo, and a repo can jump to its linked submission. */
+function openReposRoute(repo = null) {
+  if (repo?.id) sessionStorage.setItem('vh:focus-repo', repo.id);
+  window.location.hash = '#repos';
+}
+
 function sourceHealthDetails(source = {}) {
+  /* A single line of diagnostic details for a source row. The four
+   * numbers a user actually wants to glance at: when it last ran, how
+   * long it took, what it saw, and how many consecutive failures
+   * it's racked up. The error message only shows if the run failed
+   * recently (within the last day) so a long-fixed source doesn't
+   * keep a stale error visible. */
+  const errStale = source.last_error_at && source.last_success_at
+    && source.last_error_at < source.last_success_at;
   return [
-    source.last_checked_at && `checked ${source.last_checked_at}`,
-    source.last_success_at && `success ${source.last_success_at}`,
-    source.last_error_at && `error at ${source.last_error_at}`,
-    source.last_error && `error ${source.last_error}`,
-    source.last_count != null && `count ${source.last_count}`,
-    source.last_added != null && `+${source.last_added}`,
-    source.last_updated != null && `${source.last_updated} updated`,
-    source.last_added_count != null && `+${source.last_added_count}`,
-    source.last_updated_count != null && `${source.last_updated_count} updated`,
+    source.last_run_at && `ran ${source.last_run_at}`,
+    source.last_duration_ms ? `took ${Math.round(source.last_duration_ms / 100) / 10}s` : null,
+    source.last_seen_count != null ? `seen ${source.last_seen_count}` : null,
+    source.last_added_count != null ? `+${source.last_added_count} new` : null,
+    source.last_updated_count != null ? `${source.last_updated_count} updated` : null,
+    source.consecutive_failures ? `${source.consecutive_failures} fail${source.consecutive_failures === 1 ? '' : 's'} in a row` : null,
+    source.last_error && !errStale && `error: ${source.last_error}`,
   ].filter(Boolean).join(' · ');
 }
 
@@ -461,8 +478,11 @@ function Contests() {
       due: data.due.trim() || '—',
       prize: data.prize.trim() || '—',
       sourceUrl: data.sourceUrl.trim(),
+      teammates: Math.max(0, Number(data.teammates) || 0),
       registered: !!data.registered,
       registrationStatus: data.registrationStatus,
+      registrationUrl: data.registrationUrl.trim(),
+      registrationNotes: data.registrationNotes.trim(),
       hidden: !!data.hidden,
       tracks: data.tracksRaw.split(',').map((t) => t.trim()).filter(Boolean),
     };
@@ -880,9 +900,21 @@ function Contests() {
               </select>
             </label>
             <label style={{display:'flex', alignItems:'center', gap:8, fontSize:12.5}}>
+              <span>Teammates</span>
+              <input type="number" min="0" style={{width:64}} value={hackModal.data.teammates} onChange={(e) => setHackModal((prev) => ({ ...prev, data: { ...prev.data, teammates: e.target.value } }))} />
+            </label>
+            <label style={{display:'flex', alignItems:'center', gap:8, fontSize:12.5}}>
               <input type="checkbox" checked={!!hackModal.data.hidden} onChange={(e) => setHackModal((prev) => ({ ...prev, data: { ...prev.data, hidden: e.target.checked } }))} />
               <span>Hidden from contest views</span>
             </label>
+          </div>
+          <div className="vh-grid-2">
+            <Field label="Registration URL" hint="Where you signed up — Lu.ma / Devpost / MLH / direct form.">
+              <input value={hackModal.data.registrationUrl} onChange={(e) => setHackModal((prev) => ({ ...prev, data: { ...prev.data, registrationUrl: e.target.value } }))} placeholder="https://..." />
+            </Field>
+            <Field label="Registration notes" hint="Freeform — team names, waitlist position, anything you'd forget.">
+              <textarea value={hackModal.data.registrationNotes} onChange={(e) => setHackModal((prev) => ({ ...prev, data: { ...prev.data, registrationNotes: e.target.value } }))} placeholder="Team: ila, m.lin. Confirmed slot via DM." />
+            </Field>
           </div>
           <button type="submit" style={{ display:'none' }} />
         </form>
@@ -1074,7 +1106,9 @@ function SourcesPanel() {
                   </td>
                   <td data-label="Type" className="mono">{source.kind}</td>
                   <td data-label="Events" className="mono">{source.total} total · {source.hiddenCount} hidden</td>
-                  <td data-label="Bot status">{source.enabled ? <Chip tone={source.last_error ? 'bad' : 'ok'}>{source.last_error ? 'error' : 'scanning'}</Chip> : <Chip tone="warn">ignored</Chip>}</td>
+                  <td data-label="Bot status">{source.enabled
+                    ? <Chip tone={source.consecutive_failures ? 'bad' : 'ok'}>{source.consecutive_failures ? `failing · ${source.consecutive_failures}` : 'scanning'}</Chip>
+                    : <Chip tone="warn">ignored</Chip>}</td>
                   <td data-label="Actions" style={{textAlign:'right', whiteSpace:'nowrap'}}>
                     <button className="copy-btn" onClick={() => pingSource(source)} title="HEAD the source URL with a 5s timeout">ping</button>
                     <button className="rowbtn" onClick={() => setSourceModal({ open: true, data: sourceFormState(source) })}>edit</button>
@@ -1254,6 +1288,7 @@ function Entries() {
   const [entryModal, setEntryModal] = useState({ open:false, data: entryFormState(), importing:false, warning:'' });
   const [deleteEntry, setDeleteEntry] = useState(null);
   const entries = window.ENTRIES || [];
+  const repos = window.REPOS || [];
   const active = entries.filter((entry) => entry.stage !== 'Submitted');
   const done = entries.filter((entry) => entry.stage === 'Submitted');
 
@@ -1427,12 +1462,13 @@ function Entries() {
       </>}>
         <table className="tbl responsive-card">
           <thead>
-            <tr><th>Project</th><th>Contest</th><th>Stage</th><th style={{minWidth:180}}>Progress</th><th>Build due</th><th>Contest due</th><th>Risk</th><th></th></tr>
+            <tr><th>Project</th><th>Contest</th><th>Stage</th><th style={{minWidth:180}}>Progress</th><th>Build due</th><th>Contest due</th><th>Risk</th><th>Linked</th><th></th></tr>
           </thead>
           <tbody>
             {active.map((entry) => {
               const isOpen = expanded === entry.id;
               const doneCount = entry.tasks.filter((task) => task.d).length;
+              const linkedRepo = linkedRepoForEntry(entry, repos);
               return (
                 <React.Fragment key={entry.id}>
                   <tr>
@@ -1454,11 +1490,18 @@ function Entries() {
                     <td data-label="Build due" className="mono"><TimeLabel value={deadlineText(entry, ['deadline'], ['deadline_at'])} at={entry.deadline_at} /></td>
                     <td data-label="Contest due" className="mono"><TimeLabel value={deadlineText(entry, ['contest_deadline'], ['contest_deadline_at'])} at={entry.contest_deadline_at} /></td>
                     <td data-label="Risk">{entry.risk==='low' ? <Chip tone="ok">low</Chip> : entry.risk==='med' ? <Chip tone="warn">med</Chip> : entry.risk==='high' ? <Chip tone="bad">high</Chip> : <Chip tone="info">done</Chip>}</td>
+                    <td data-label="Linked">
+                      {linkedRepo
+                        ? <button className="chip accent" style={{cursor:'pointer'}} onClick={() => openReposRoute(linkedRepo)} title={`Tracked in Repos: ${linkedRepo.name} — click to jump`}>{linkedRepo.name} ↗</button>
+                        : entry.repo_url
+                          ? <span className="muted mono" style={{fontSize:11}} title={entry.repo_url}>untracked</span>
+                          : <span className="muted mono" style={{fontSize:11}}>—</span>}
+                    </td>
                     <td data-label="Actions" style={{textAlign:'right'}}><button className="rowbtn" onClick={() => setExpanded(isOpen ? null : entry.id)}>{isOpen ? 'close' : `open · ${doneCount}/${entry.tasks.length}`}</button></td>
                   </tr>
                   {isOpen && (
                     <tr>
-                      <td colSpan={8} style={{background:'var(--bg-2)', padding:'14px 18px'}}>
+                      <td colSpan={9} style={{background:'var(--bg-2)', padding:'14px 18px'}}>
                         <div style={{display:'grid', gridTemplateColumns:'1.1fr 1fr', gap:20}}>
                           <div>
                             <div className="mono" style={{fontSize:10.5, color:'var(--fg-3)', textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:8}}>Build checklist</div>
@@ -1506,7 +1549,7 @@ function Entries() {
                 </React.Fragment>
               );
             })}
-            {active.length === 0 && <tr><td colSpan={8} style={{padding:'18px 16px', textAlign:'center', color:'var(--fg-3)'}}>No active submissions yet.</td></tr>}
+            {active.length === 0 && <tr><td colSpan={9} style={{padding:'18px 16px', textAlign:'center', color:'var(--fg-3)'}}>No active submissions yet.</td></tr>}
           </tbody>
         </table>
       </Sec>
@@ -1669,6 +1712,19 @@ function linkedEntryForRepo(repo, entries = []) {
   return entries.find((entry) => entry.repo_url && keys.includes(repoLinkKey(entry.repo_url))) || null;
 }
 
+/* Forward direction: given an entry, find the tracked repo whose remote
+ * (or url) matches the entry's `repo_url`. Same `repoLinkKey` dedupe, so
+ * ssh + https + .git-suffixed URLs all match. Returns null if the entry
+ * has no repo_url, or the repo isn't tracked yet. */
+function linkedRepoForEntry(entry, repos = []) {
+  const key = entry?.repo_url ? repoLinkKey(entry.repo_url) : '';
+  if (!key) return null;
+  return repos.find((r) => {
+    const remoteKey = r.git_info?.remote ? repoLinkKey(r.git_info.remote) : '';
+    return repoLinkKey(r.url || '') === key || remoteKey === key;
+  }) || null;
+}
+
 function fmtRelTime(ms) {
   const value = Number(ms) || 0;
   if (!value) return '—';
@@ -1774,6 +1830,19 @@ function Repos() {
   };
 
   useEffect(() => {
+    /* Read the vh:focus-repo sessionStorage key the Entries page sets
+     * when a user clicks a linked-repo chip. Expand that row, scroll it
+     * into view, then clear the key so a reload doesn't re-open it. */
+    const focused = sessionStorage.getItem('vh:focus-repo');
+    if (focused) {
+      sessionStorage.removeItem('vh:focus-repo');
+      setExpanded(focused);
+      /* Defer to next tick so the row has mounted before we scroll. */
+      setTimeout(() => {
+        const el = document.querySelector(`[data-repo-id="${focused}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 0);
+    }
     const onNew = (event) => {
       if (event.detail?.type === 'scan_repos') runScan();
     };
@@ -1811,7 +1880,7 @@ function Repos() {
               const doneCount = (repo.todos || []).filter((task) => task.d).length;
               return (
                 <React.Fragment key={repo.id}>
-                  <tr>
+                  <tr data-repo-id={repo.id}>
                     <td data-label="Repo" style={{minWidth:220}}>
                       <div style={{fontWeight:600}}>{repo.name}</div>
                       <div className="muted mono" style={{fontSize:11, marginTop:2, maxWidth:320, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{repo.local_path || repo.desc || ''}</div>

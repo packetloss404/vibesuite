@@ -176,10 +176,6 @@ app.post('/api/notifications/:id/read', (c) => c.json(queries.markNotificationRe
 app.delete('/api/notifications/:id', (c) => c.json(queries.deleteNotification(c.req.param('id'))));
 
 // Mutations — hacks
-app.post('/api/hacks/:id/register', (c) => {
-  const r = queries.toggleHackRegistered(c.req.param('id'));
-  return r ? c.json(r) : c.json({ error: 'not found' }, 404);
-});
 app.patch('/api/hacks/:id/registration', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const patch = {
@@ -378,24 +374,6 @@ app.post('/api/import-url', async (c) => {
 
 // Contest sources
 app.get('/api/sources', (c) => c.json(queries.allSources()));
-app.get('/api/sources/health', (c) => c.json(queries.allSources().map((source) => ({
-  id: source.id,
-  kind: source.kind,
-  url: source.url,
-  label: source.label,
-  enabled: source.enabled,
-  last_checked_at: source.last_checked_at,
-  last_run_at: source.last_run_at,
-  last_success_at: source.last_success_at,
-  last_error_at: source.last_error_at,
-  last_error: source.last_error,
-  consecutive_failures: source.consecutive_failures || 0,
-  last_seen_count: source.last_seen_count || 0,
-  last_added_count: source.last_added_count || 0,
-  last_updated_count: source.last_updated_count || 0,
-  last_duration_ms: source.last_duration_ms || 0,
-  healthy: !source.enabled ? null : !source.last_error,
-}))));
 app.post('/api/sources', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   if (!body.url) return c.json({ error: 'url required' }, 400);

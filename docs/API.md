@@ -14,7 +14,6 @@ bodies get a `413 payload too large`.
 - `POST /api/hacks` — create a manual contest. Body: `{ name, host?, starts?, ends?, prize?, … }`.
 - `PATCH /api/hacks/:id` — partial update.
 - `DELETE /api/hacks/:id` — remove.
-- `POST /api/hacks/:id/register` — toggle the boolean `registered` flag.
 - `PATCH /api/hacks/:id/registration` — set `registered`, `registration_status`, `registration_url`, `registration_notes`, `registered_at` in one shot.
 - `PATCH /api/hacks/visibility` — bulk hide/show by `host`, `website`, `source`, or `source_key`. Body: `{ field, value, hidden }`.
 
@@ -72,8 +71,7 @@ notifications (older than 30 days) are pruned on a timer.
 
 ## Sources
 
-- `GET /api/sources` — all scanner source rows.
-- `GET /api/sources/health` — same rows with only the health fields (used by the Admin UI).
+- `GET /api/sources` — all scanner source rows (includes health fields inline; the Admin UI reads these from this endpoint).
 - `POST /api/sources` — add a source. Body: `{ kind: 'luma'|'headless'|'devpost', url, label?, note?, enabled? }`. Idempotent by URL.
 - `PATCH /api/sources/:id` — partial update.
 - `DELETE /api/sources/:id` — remove.

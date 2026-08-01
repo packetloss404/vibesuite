@@ -5,6 +5,49 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 ## Unreleased
 
 ### Added
+- **Linked-repo chip on Submissions.** Closes the cross-app loop in the
+  other direction. A submission whose `repo_url` matches a tracked
+  repo now shows a clickable chip on its row; clicking jumps to the
+  Repos page with the row pre-expanded and scrolled into view (via a
+  new `vh:focus-repo` sessionStorage key, mirroring the existing
+  `vh:focus-entry` flow from the other side). Helper functions:
+  `linkedRepoForEntry()` in `src/modules.jsx` and `openReposRoute()`,
+  both the exact mirror of their entries-going-the-other-way
+  counterparts. A submission with a `repo_url` that doesn't match any
+  tracked repo shows a muted `untracked` label so you know the URL is
+  set but the repo isn't being scanned.
+- **Hack form: teammates + registration URL + notes.** Three schema
+  fields (`teammates`, `registration_url`, `registration_notes`) that
+  the `hacks` table already had and the seed already populated, but
+  the Edit modal never exposed. The new fields are sent on save
+  (PATCH `/api/hacks/:id`); `teammates` is a number input, the other
+  two are URL and textarea respectively.
+- **Notification delete button.** The bell now has a small `×` on the
+  right of each row. Calls `DELETE /api/notifications/:id`, optimistically
+  removes the row from local state, then refetches as a safety net.
+  Useful for clearing a recurring worker-error notification once you've
+  decided to live with it.
+
+### Changed
+- **Source health uses `consecutive_failures`.** The bot-status pill in
+  Admin → Sources now flips to bad when a source has any consecutive
+  failures (not just when `last_error` is non-empty), and the
+  per-row details line shows: `ran <timestamp> · took <s> · seen <n> ·
+  +<n> new · <n> updated · <n> fails in a row · error: <text>`. Stale
+  errors (older than the last successful run) are hidden so a
+  long-fixed source doesn't keep its old error message visible.
+
+### Removed
+- **`POST /api/hacks/:id/register`** — superseded by `PATCH
+  /api/hacks/:id/registration`, which is richer (lets you pick a
+  status from the six-value enum, not just toggle). The associated
+  `toggleHackRegistered` query in `db.mjs` was only called by the
+  deleted route, so it went too.
+- **`GET /api/sources/health`** — never called by the UI. The Admin
+  panel reads health fields directly from `GET /api/sources`.
+  `docs/API.md` and `docs/DEVELOPMENT.md` updated to point at
+  `/api/sources` instead.
+
 - **Today landing page.** New `#today` route — a cross-app summary
   that opens by default when the app is in `Both` mode. One screen:
   stat strip (open contests, active submissions, tracked repos, total

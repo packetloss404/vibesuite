@@ -219,6 +219,18 @@ function NotificationsBell() {
 
   const markAll = () => fetch('/api/notifications/read-all', { method: 'POST' }).then(load).catch(() => {});
 
+  /* Delete a single notification. Optimistic — drop it from local state
+   * first, then fire the DELETE. The reload is a safety net in case the
+   * server had a different view (e.g. another tab marked it read). */
+  const removeOne = (id, event) => {
+    event?.stopPropagation?.();
+    setItems((prev) => prev.filter((n) => n.id !== id));
+    setUnread((u) => Math.max(0, u - 1));
+    fetch(`/api/notifications/${id}`, { method: 'DELETE' })
+      .then(load)
+      .catch(() => {});
+  };
+
   return (
     <div style={{position:'relative'}}>
       <button
@@ -265,25 +277,39 @@ function NotificationsBell() {
           <div style={{maxHeight:360, overflow:'auto'}}>
             {items.length === 0 && <div style={{padding:14, color:'var(--fg-3)'}}>no notifications yet</div>}
             {items.map((n) => (
-              <button
+              <div
                 key={n.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => onOpen(n)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(n); } }}
                 style={{
-                  display:'block', width:'100%', textAlign:'left',
+                  display:'grid', gridTemplateColumns:'1fr auto',
+                  alignItems:'start', gap:8,
                   padding:'8px 12px', borderBottom:'1px solid var(--border)',
                   background: n.read_at ? 'transparent' : 'var(--bg-2)',
-                  border:0, borderBottom:'1px solid var(--border)', cursor:'pointer',
-                  fontFamily:'inherit', fontSize:'inherit', color:'inherit',
+                  cursor:'pointer', fontFamily:'inherit', fontSize:'inherit', color:'inherit',
                 }}
               >
-                <div style={{display:'flex', alignItems:'center', gap:8, marginBottom:2}}>
-                  <span className={`chip ${kindTone(n.kind)}`} style={{padding:'1px 6px'}}>{n.kind.replace('_', ' ')}</span>
-                  <span style={{fontWeight: n.read_at ? 400 : 600, color:'var(--fg)'}}>{n.title}</span>
+                <div>
+                  <div style={{display:'flex', alignItems:'center', gap:8, marginBottom:2}}>
+                    <span className={`chip ${kindTone(n.kind)}`} style={{padding:'1px 6px'}}>{n.kind.replace('_', ' ')}</span>
+                    <span style={{fontWeight: n.read_at ? 400 : 600, color:'var(--fg)'}}>{n.title}</span>
+                  </div>
+                  {n.body && <div style={{color:'var(--fg-3)', fontSize:11, lineHeight:1.4}}>{n.body}</div>}
+                  <div style={{color:'var(--fg-4)', fontSize:10.5, marginTop:2}}>{n.created_at}</div>
                 </div>
-                {n.body && <div style={{color:'var(--fg-3)', fontSize:11, lineHeight:1.4}}>{n.body}</div>}
-                <div style={{color:'var(--fg-4)', fontSize:10.5, marginTop:2}}>{n.created_at}</div>
-              </button>
+                <button
+                  type="button"
+                  aria-label="Delete notification"
+                  title="Delete notification"
+                  onClick={(e) => removeOne(n.id, e)}
+                  style={{
+                    background:'transparent', border:0, padding:'0 4px',
+                    color:'var(--fg-4)', cursor:'pointer', fontSize:14, lineHeight:1,
+                  }}
+                >×</button>
+              </div>
             ))}
           </div>
         </div>
