@@ -2,13 +2,16 @@
  * App shell — sidebar + header + module router
  * ------------------------------------------------------------------ */
 
-const ROUTES = new Set(['contests', 'entries', 'repos', 'admin']);
+const ROUTES = new Set(['today', 'contests', 'entries', 'repos', 'admin']);
 
 /* Which routes belong to which merged-in app. Used to filter the sidebar
- * and to auto-reroute when the current route is hidden by the current app. */
+ * and to auto-reroute when the current route is hidden by the current app.
+ * `today` is in every list because it's a cross-app summary that always
+ * makes sense to show — it doesn't belong to either app, it summarizes
+ * both. */
 const APP_MODULES = {
-  vibehack:  { label: 'Vibehack',  routes: ['contests', 'entries', 'admin'], defaultRoute: 'contests' },
-  vibetrack: { label: 'Vibetrack', routes: ['repos'],                          defaultRoute: 'repos' },
+  vibehack:  { label: 'Vibehack',  routes: ['today', 'contests', 'entries', 'admin'], defaultRoute: 'contests' },
+  vibetrack: { label: 'Vibetrack', routes: ['today', 'repos'],                          defaultRoute: 'repos' },
 };
 
 function normalizeRoute(value) {
@@ -16,7 +19,7 @@ function normalizeRoute(value) {
   if (route === 'credits') return 'entries';
   if (route === 'discovery') return 'contests';
   if (route === 'sources') return 'admin';
-  return ROUTES.has(route) ? route : 'contests';
+  return ROUTES.has(route) ? route : 'today';
 }
 
 /* Routes that the current `app` mode is allowed to show. 'both' = all of them. */
@@ -26,8 +29,8 @@ function routesForApp(app) {
 }
 
 function defaultRouteForApp(app) {
-  if (app === 'both') return 'contests';
-  return APP_MODULES[app]?.defaultRoute || 'contests';
+  if (app === 'both') return 'today';
+  return APP_MODULES[app]?.defaultRoute || 'today';
 }
 
 /* Worker status — polled once, shared with everyone that needs it.
@@ -84,16 +87,19 @@ function AppSwitcher({ app, setApp }) {
 
 function Sidebar({ route, go, app, setApp }) {
   /* Module list with an `app` tag so the switcher can hide what's not in scope.
-   * Order here is the order they appear in the sidebar. */
+   * `top: true` items are cross-cutting summaries that always show, above
+   * the per-app sections. Order here is the order they appear in the sidebar. */
   const modules = [
+    { k:'today',     l:'Today',        kbd:'G T', top: true },
     { k:'contests',  l:'Contests',     kbd:'G C', app:'vibehack' },
     { k:'entries',   l:'Submissions',  kbd:'G E', app:'vibehack' },
     { k:'admin',     l:'Admin',        kbd:'G A', app:'vibehack' },
     { k:'repos',     l:'Repos',        kbd:'G R', app:'vibetrack' },
   ];
-  const visible = modules.filter((m) => app === 'both' || m.app === app);
+  const topItems = modules.filter((m) => m.top);
+  const visible = modules.filter((m) => !m.top && (app === 'both' || m.app === app));
 
-  /* Group the visible modules by app so the section headers stay meaningful
+  /* Group the visible app modules by app so the section headers stay meaningful
    * even in 'both' mode. In single-app modes there's only one group. */
   const groups = [];
   for (const m of visible) {
@@ -112,6 +118,16 @@ function Sidebar({ route, go, app, setApp }) {
       </div>
 
       <AppSwitcher app={app} setApp={setApp} />
+
+      <nav className="sb-nav" aria-label="Quick views">
+        {topItems.map(m => (
+          <button key={m.k} type="button" className="sb-item" aria-current={route===m.k ? 'page' : undefined} onClick={() => go(m.k)}>
+            <span className="dot" />
+            <span>{m.l}</span>
+            <span className="k">{m.kbd}</span>
+          </button>
+        ))}
+      </nav>
 
       {groups.map((group) => (
         <div key={group.app}>
@@ -384,6 +400,7 @@ function TopBar({ route, go }) {
   const newMenuRef = useRef(null);
   const newButtonRef = useRef(null);
   const crumbs = {
+    today: ['Home', 'Today'],
     entries: ['Home','Submissions'],
     contests: ['Home','Contests'],
     repos: ['Home','Repos'],
@@ -546,7 +563,7 @@ function App() {
   const [route, setRoute] = useState(() => {
     const hashRoute = normalizeRoute(window.location.hash);
     if (window.location.hash) return hashRoute;
-    return normalizeRoute(localStorage.getItem('vh:route') || 'contests');
+    return normalizeRoute(localStorage.getItem('vh:route') || 'today');
   });
   const [app, setApp] = useState(() => {
     const stored = localStorage.getItem('vh:app');
@@ -592,7 +609,7 @@ function App() {
       if (e.key === 'g' || e.key === 'G') { gPending = Date.now(); return; }
       if (gPending && Date.now() - gPending < 1200) {
         const lower = e.key.toLowerCase();
-        const routeMap = { c:'contests', e:'entries', r:'repos', a:'admin' };
+        const routeMap = { t:'today', c:'contests', e:'entries', r:'repos', a:'admin' };
         const appMap  = { '1':'vibehack', '2':'both', '3':'vibetrack' };
         if (routeMap[lower] && allowed.includes(routeMap[lower])) {
           setRoute(routeMap[lower]); e.preventDefault(); gPending = 0;
@@ -610,6 +627,7 @@ function App() {
       <Sidebar route={route} go={go} app={app} setApp={setApp} />
       <main className="main" data-screen-label={'VH · ' + route}>
         <TopBar route={route} go={go} />
+        {route === 'today'     && <Today />}
         {route === 'contests'  && <Contests />}
         {route === 'entries'   && <Entries />}
         {route === 'repos'     && <Repos />}

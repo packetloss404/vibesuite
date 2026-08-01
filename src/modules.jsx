@@ -230,6 +230,163 @@ function matchesSourceRow(hack, source) {
   return false;
 }
 
+/* =========================== TODAY =========================== */
+
+/* Cross-app landing page. One screen, one glance: deadlines this week
+ * (Submissions), contests starting this week, repos with commits in the
+ * last 24 hours, plus the at-a-glance stat strip. No new endpoints, no
+ * new schema — it reads from the same window.HACKS / window.ENTRIES /
+ * window.REPOS that the other modules already populate.
+ *
+ * Clicking a submission row jumps to Entries with the row pre-expanded
+ * (via sessionStorage.vh:focus-entry, the same pattern Contests uses).
+ * Clicking a contest or repo row just jumps to the relevant list. */
+function Today() {
+  const hacks = visibleHacks();
+  const entries = window.ENTRIES || [];
+  const repos = window.REPOS || [];
+  const now = Date.now();
+  const in7d = now + 7 * 86400e3;
+  const in24h = now - 86400e3;
+
+  const dueSoon = entries
+    .filter((e) => e.stage !== 'Submitted' && e.deadline_at)
+    .map((e) => ({ ...e, _ts: new Date(e.deadline_at).getTime() }))
+    .filter((e) => e._ts > now && e._ts <= in7d)
+    .sort((a, b) => a._ts - b._ts)
+    .slice(0, 8);
+
+  const startingSoon = hacks
+    .filter((h) => h.starts_at)
+    .map((h) => ({ ...h, _ts: new Date(h.starts_at).getTime() }))
+    .filter((h) => h._ts > now && h._ts <= in7d)
+    .sort((a, b) => a._ts - b._ts)
+    .slice(0, 8);
+
+  const activeRepos = repos
+    .filter((r) => r.status === 'active' && r.git_info && r.git_info.lastTime && r.git_info.lastTime >= in24h)
+    .sort((a, b) => (b.git_info?.lastTime || 0) - (a.git_info?.lastTime || 0))
+    .slice(0, 8);
+
+  const openContest = hacks.filter((h) => h.status === 'open').length;
+  const activeSubs = entries.filter((e) => e.stage !== 'Submitted').length;
+  const totalPrize = hacks.filter(isHackRegistered).reduce((sum, h) => {
+    const m = (h.prize || '').replace(/[$,\s]/g, '').match(/\d+/);
+    return sum + (m ? Number(m[0]) : 0);
+  }, 0);
+
+  const goEntries = (entryId) => {
+    if (entryId) sessionStorage.setItem('vh:focus-entry', entryId);
+    window.location.hash = '#entries';
+  };
+  const goContests = () => { window.location.hash = '#contests'; };
+  const goRepos = () => { window.location.hash = '#repos'; };
+
+  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div className="page-title">Today</div>
+        <div className="page-meta mono">{dateLabel}</div>
+      </div>
+      <div className="page-sub">What's on your plate this week, across both apps.</div>
+
+      <StatStrip stats={[
+        { k: 'Open contests', v: String(openContest) },
+        { k: 'Active submissions', v: String(activeSubs) },
+        { k: 'Tracked repos', v: String(repos.length) },
+        { k: 'Prize (registered)', v: totalPrize > 0 ? `$${totalPrize.toLocaleString()}` : '—' },
+      ]} />
+
+      <div className="cols-2">
+        <Sec
+          title="Submissions due in 7 days"
+          sub={dueSoon.length ? `${dueSoon.length} deadline${dueSoon.length === 1 ? '' : 's'} this week` : 'nothing urgent'}
+          actions={<button className="btn" onClick={() => goEntries()}>all submissions</button>}
+        >
+          <table className="tbl responsive-card">
+            <thead><tr><th>Entry</th><th>Hack</th><th>Due</th><th>Progress</th></tr></thead>
+            <tbody>
+              {dueSoon.map((e) => (
+                <tr key={e.id} onClick={() => goEntries(e.id)} style={{ cursor: 'pointer' }}>
+                  <td data-label="Entry" style={{ fontWeight: 500 }}>{e.title}</td>
+                  <td data-label="Hack" className="muted mono" style={{ fontSize: 11 }}>{e.contest_name || e.hack || '—'}</td>
+                  <td data-label="Due" className="mono" style={{ fontSize: 11 }}>
+                    <TimeLabel value={e.deadline} at={e.deadline_at} />
+                  </td>
+                  <td data-label="Progress"><Bar value={e.progress || 0} /></td>
+                </tr>
+              ))}
+              {dueSoon.length === 0 && (
+                <tr><td colSpan={4} style={{ padding: '16px', color: 'var(--fg-3)', fontSize: 12, textAlign: 'center' }}>No deadlines in the next 7 days.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </Sec>
+
+        <Sec
+          title="Contests starting in 7 days"
+          sub={startingSoon.length ? `${startingSoon.length} starting this week` : 'no new contests starting'}
+          actions={<button className="btn" onClick={goContests}>all contests</button>}
+        >
+          <table className="tbl responsive-card">
+            <thead><tr><th>Event</th><th>Host</th><th>Starts</th><th>Status</th></tr></thead>
+            <tbody>
+              {startingSoon.map((h) => (
+                <tr key={h.id} onClick={goContests} style={{ cursor: 'pointer' }}>
+                  <td data-label="Event" style={{ fontWeight: 500 }}>{h.name}</td>
+                  <td data-label="Host" className="muted" style={{ fontSize: 11 }}>{h.host || '—'}</td>
+                  <td data-label="Starts" className="mono" style={{ fontSize: 11 }}>
+                    <TimeLabel value={h.starts} at={h.starts_at} />
+                  </td>
+                  <td data-label="Status">
+                    {h.status === 'open' ? <Chip tone="ok">open</Chip>
+                      : h.status === 'upcoming' ? <Chip tone="info">upcoming</Chip>
+                      : <Chip>{h.status}</Chip>}
+                  </td>
+                </tr>
+              ))}
+              {startingSoon.length === 0 && (
+                <tr><td colSpan={4} style={{ padding: '16px', color: 'var(--fg-3)', fontSize: 12, textAlign: 'center' }}>No contests starting in the next 7 days.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </Sec>
+      </div>
+
+      <div style={{ height: 20 }} />
+
+      <Sec
+        title="Repos with commits in the last 24 hours"
+        sub={activeRepos.length ? `${activeRepos.length} touched` : 'quiet on the repo front'}
+        actions={<button className="btn" onClick={goRepos}>all repos</button>}
+      >
+        <table className="tbl responsive-card">
+          <thead><tr><th>Repo</th><th>Branch</th><th>Last commit</th><th>Status</th></tr></thead>
+          <tbody>
+            {activeRepos.map((r) => (
+              <tr key={r.id} onClick={goRepos} style={{ cursor: 'pointer' }}>
+                <td data-label="Repo" style={{ fontWeight: 500 }}>{r.name}</td>
+                <td data-label="Branch" className="mono" style={{ fontSize: 11 }}>{r.git_info?.branch || '—'}</td>
+                <td data-label="Last commit" className="mono" style={{ fontSize: 11 }}>
+                  {fmtRelTime(r.git_info?.lastTime)}
+                </td>
+                <td data-label="Status">
+                  <Chip tone={repoStatusTone(r.status)}>{r.status}</Chip>
+                </td>
+              </tr>
+            ))}
+            {activeRepos.length === 0 && (
+              <tr><td colSpan={4} style={{ padding: '16px', color: 'var(--fg-3)', fontSize: 12, textAlign: 'center' }}>No active repos touched in the last 24 hours.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </Sec>
+    </div>
+  );
+}
+
 /* =========================== CONTESTS =========================== */
 function Contests() {
   const allHacks = window.HACKS || [];
