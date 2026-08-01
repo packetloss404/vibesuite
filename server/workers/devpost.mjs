@@ -18,6 +18,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 const MAX_PAGES = Math.max(1, Math.min(10, Number(process.env.DEVPOST_MAX_PAGES || 2)));
 const REQUEST_DELAY_MS = Math.max(0, Number(process.env.DEVPOST_REQUEST_DELAY_MS || 750));
+const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.DEVPOST_CONCURRENCY || 4)));
 const SEARCH_TERMS = (process.env.DEVPOST_SEARCH_TERMS || 'ai,agent,agents,vibe coding')
   .split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8);
 
@@ -126,27 +127,43 @@ function parseSubmissionPeriod(value) {
 }
 
 async function tryApi() {
+  /* Bounded-concurrency pool: up to CONCURRENCY fetches in flight at once,
+   * each waiting REQUEST_DELAY_MS after its own request to stay polite.
+   * The serial version took ~20 requests × 750ms = 15s of pure waiting
+   * every cycle; with the default cap of 4 it's roughly ceil(20/4) * 750ms
+   * ≈ 4s. The `seen` set is single-threaded JS, so concurrent workers
+   * can't race on it. */
+  const urls = devpostApiUrls();
   const rows = [];
   const seen = new Set();
-  for (const url of devpostApiUrls()) {
-    try {
-      const r = await fetch(url, {
-        headers: { 'User-Agent': UA, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      });
-      if (!r.ok) continue;
-      const ct = r.headers.get('content-type') || '';
-      if (!ct.includes('json')) continue;
-      const j = await r.json();
-      const items = Array.isArray(j) ? j : (j.hackathons || j.data || []);
-      for (const item of items) {
-        const key = canonicalUrlKey(item.url || item.hackathon_url || '') || item.id || item.title || item.name;
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        rows.push(item);
-      }
-    } catch {}
-    await sleep(REQUEST_DELAY_MS);
-  }
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < urls.length) {
+      const url = urls[cursor++];
+      try {
+        const r = await fetch(url, {
+          headers: { 'User-Agent': UA, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        if (r.ok) {
+          const ct = r.headers.get('content-type') || '';
+          if (ct.includes('json')) {
+            const j = await r.json();
+            const items = Array.isArray(j) ? j : (j.hackathons || j.data || []);
+            for (const item of items) {
+              const key = canonicalUrlKey(item.url || item.hackathon_url || '') || item.id || item.title || item.name;
+              if (!key || seen.has(key)) continue;
+              seen.add(key);
+              rows.push(item);
+            }
+          }
+        }
+      } catch {}
+      await sleep(REQUEST_DELAY_MS);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, urls.length) }, worker));
   return rows.length > 0 ? { items: rows } : null;
 }
 

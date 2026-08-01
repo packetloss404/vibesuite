@@ -135,10 +135,10 @@ function attendanceFromText(text) {
 }
 
 async function scrapeLablab() {
-  const b = await puppeteer.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-dev-shm-usage'],
-  });
+  /* Use the shared browser so we don't double-launch Chromium. The page
+   * is closed in the finally; the browser itself stays alive for the next
+   * scrape (or until stop() tears it down). */
+  const b = await browser();
   const page = await b.newPage();
   await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
   let cards = [];
@@ -165,7 +165,6 @@ async function scrapeLablab() {
     }
   } finally {
     await page.close().catch(() => {});
-    await b.close().catch(() => {});
   }
 
   let added = 0;

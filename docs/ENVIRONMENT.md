@@ -46,6 +46,7 @@ table. Today those are `cerebralvalley.ai/hackathons` and `lablab.ai/event`.
 | `DEVPOST_MAX_PAGES` | `2` | Capped 1..10. Number of pages to request per filter combination. |
 | `DEVPOST_SEARCH_TERMS` | `ai,agent,agents,vibe coding` | Comma-separated terms to search for (first 8 are used). |
 | `DEVPOST_REQUEST_DELAY_MS` | `750` | Polite delay between API requests. |
+| `DEVPOST_CONCURRENCY` | `4` | Capped 1..8. How many API requests run in parallel per cycle. Lower it if you see rate limits. |
 | `DEVPOST_INTERVAL_MS` | `3600000` (1h) | How often the worker fires. |
 
 ## Notes
