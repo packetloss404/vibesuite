@@ -5,6 +5,17 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 ## Unreleased
 
 ### Added
+- **Today landing page.** New `#today` route — a cross-app summary
+  that opens by default when the app is in `Both` mode. One screen:
+  stat strip (open contests, active submissions, tracked repos, total
+  prize across registered hacks), then three panels — submissions due
+  in the next 7 days, contests starting in the next 7 days, repos
+  with commits in the last 24 hours. Submission rows deep-link to
+  Entries with the row pre-expanded (same `vh:focus-entry` pattern
+  the Contests module already uses). Sidebar adds a top-level "Today"
+  item visible in every app mode; keyboard shortcut `g t` jumps to
+  it. No new endpoints, no new schema — reads from the existing
+  `window.HACKS` / `window.ENTRIES` / `window.REPOS` arrays.
 - **In-app notifications system.** New `notifications` table;
   rules engine in `server/notifications.mjs` subscribes to the bus and
   fires four kinds: `event_new` (a worker added a new contest),
