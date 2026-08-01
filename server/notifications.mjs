@@ -100,6 +100,11 @@ function checkSoonRules() {
   try {
     ruleEventSoon();
     ruleSubmissionSoon();
+    /* Piggyback the prune on the soon-check interval (every 30 min).
+     * The notifications table is small and the lookup is keyed on
+     * `created_at`, so it's cheap. One timer, one cadence — no
+     * separate setTimeout that we have to remember to clear. */
+    queries.pruneNotifications({ maxAgeDays: 30 });
   } catch (e) {
     log('bad', `notif: soon-check failed: ${e.message}`);
   }
@@ -121,13 +126,10 @@ export function start() {
     }
   };
   bus.on('log', busHandler);
-  /* Run the "soon" rules now and on a timer. */
+  /* Run the "soon" rules now and on a timer. `checkSoonRules` also
+   * prunes old notifications, so we don't need a separate timeout. */
   checkSoonRules();
   timer = setInterval(checkSoonRules, INTERVAL_MS);
-  /* Prune old notifications on the same cadence. */
-  setTimeout(() => {
-    try { queries.pruneNotifications({ maxAgeDays: 30 }); } catch {}
-  }, 5000);
   log('info', `notif: started — soon-check every ${Math.round(INTERVAL_MS / 60_000)} min`);
 }
 

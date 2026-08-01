@@ -105,6 +105,12 @@ git config core.fileMode false
 - **Editing `index.html` and seeing nothing change** — your browser is
   serving from cache. Hard-reload (Ctrl+Shift+R) or open DevTools →
   Network → "Disable cache".
+- **CSV import split a task in two** — `team` and `tasks` cells are
+  pipe-separated (`ila|m.lin|d.okon`; `[x] one|two|three`). If a task
+  text contains a `|`, the import treats it as two tasks. Re-export
+  the CSV to see what came through, then either remove the pipe from
+  the source text or escape it (currently no escape mechanism — it's a
+  known limitation of the format).
 
 ## Testing
 
