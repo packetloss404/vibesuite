@@ -5,6 +5,30 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 ## Unreleased
 
 ### Added
+- **Today attention queue.** Overdue and upcoming build/contest deadlines,
+  blocked repositories, missing build links, and failed sources have filters
+  and actions that open the relevant record. Refreshes after mutations and
+  every 30 seconds, with explicit loading/failure states.
+- **Verified backup and restore.** Storage commands use SQLite online backup,
+  check integrity, foreign keys and row counts, record checksums, and restore
+  only to a new path. Optional retention and a recovery runbook are included.
+- **Workflow regression coverage.** Added HTTP, restart, provider-rescan,
+  notification, attention, authentication, live-WAL recovery and browser tests.
+  Browser tests block remote assets and cover all five screens and mobile width.
+- **App-native authentication.** Optional username/password auth now renders a
+  normal login page instead of relying on browser HTTP Basic Auth. Successful
+  login issues an HMAC-signed, expiring HttpOnly/Secure/SameSite=Lax cookie;
+  APIs return JSON 401 while browser navigation redirects to `/login`.
+  Includes credential, tamper, expiry, and login-form tests.
+- **Production container deployment.** Added a non-root, read-only Docker image
+  and Compose service bound to `127.0.0.1:6425`, with persistent SQLite and
+  read-only repo mounts, a 30-second shutdown grace period, and `/healthz`
+  health checks. The service is deployed behind Caddy at
+  `vibesuite.example.com`.
+- **SSRF-safe URL import.** URL fetching now rejects credentials, private,
+  loopback, link-local, and metadata addresses; pins validated DNS results;
+  revalidates redirects; and bounds response size and time. Regression tests
+  cover IPv4-mapped IPv6, mixed DNS answers, and redirect bypasses.
 - **Linked-repo chip on Submissions.** Closes the cross-app loop in the
   other direction. A submission whose `repo_url` matches a tracked
   repo now shows a clickable chip on its row; clicking jumps to the
@@ -29,6 +53,26 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   decided to live with it.
 
 ### Changed
+- **Local frontend build.** Pinned esbuild bundles React, CSS, settings and
+  packaged fonts into versioned assets under `dist/`. Components use ES imports
+  and exports; browser-side Babel and CDN/font requests are removed. Docker now
+  builds frontend assets in a separate stage. Run `npm run build` before start,
+  or `npm run dev` to build and watch changes.
+- **Seven review fixes.** CSV persistence now maps exported metadata correctly
+  and preserves canonical deadlines. Restarts and unrelated edits preserve exact
+  timestamps. Today/reminders include contest deadlines. Cross-app creation
+  keeps pending intent until the destination mounts. Luma retains complete
+  classification inputs and manual visibility. Devpost honors explicit open
+  status without treating missing end dates as epoch. Failed/partial scans now
+  produce failed HTTP responses, worker status, and visible error feedback.
+- **Deadline reminders follow rescheduling.** Equal build/contest instants
+  dedupe; changed instants can notify again. Creation, edit and import check
+  reminders immediately. CSV/repo log summaries no longer create contest alerts.
+- **Planning and developer documentation reconciled.** `backlog.md` is now the
+  canonical open-work list with stable IDs and acceptance criteria;
+  `docs/ROADMAP.md` owns sequence and release gates. README, API,
+  architecture, environment, data, repo, and development docs now match the
+  deployed auth, static allowlist, Docker topology, and 37-test suite.
 - **Source health uses `consecutive_failures`.** The bot-status pill in
   Admin → Sources now flips to bad when a source has any consecutive
   failures (not just when `last_error` is non-empty), and the
@@ -47,6 +91,14 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   panel reads health fields directly from `GET /api/sources`.
   `docs/API.md` and `docs/DEVELOPMENT.md` updated to point at
   `/api/sources` instead.
+- **Browser-side source “ping.”** Cross-origin HEAD requests produced false
+  failures whenever a healthy source disallowed CORS. Worker-maintained health
+  fields are now the single source of truth.
+- **Placeholder profile/password controls and demo-data fallbacks.** The top
+  bar now exposes only real display settings, and failed API loads show honest
+  empty states plus an error toast instead of fabricated sample data.
+
+### Added (feature work)
 
 - **Today landing page.** New `#today` route — a cross-app summary
   that opens by default when the app is in `Both` mode. One screen:
@@ -81,12 +133,9 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   `POST /api/entries/import` (accepts a CSV body, returns a summary).
   Submissions page gets `export CSV` and `import CSV` buttons in the
   actions bar.
-- **`npm test` runs the suite.** 24 tests across
-  `test/lib.test.mjs` (year / URL helpers), `test/db.test.mjs`
-  (log retention, hack/entry CRUD, canonical URL normalization,
-  gitRemoteKey, deadline parsing — runs against a temp-file SQLite
-  with `VH_NO_SEED=1`), and `test/csv.test.mjs` (round-trip,
-  escaping, clamping, blank rows, missing titles).
+- **`npm test` runs the full suite.** 37 tests across the original lib, DB,
+  and CSV files plus colocated auth, SSRF, and database regression tests.
+  Database tests use temporary SQLite files with `VH_NO_SEED=1`.
 - **Agent-log retention.** New `pruneAgentLog(days)` query in
   `db.mjs`; called once on server boot with `VH_LOG_RETENTION_DAYS`
   (default `30`, set `0` to opt out). Drops rows with a
@@ -96,24 +145,15 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   toggle Vibehack / Both / Vibetrack. Lives in the existing `g`-prefix
   handler in `src/app.jsx`. Also added a `meta/ctrl/alt` guard so
   browser shortcuts (Cmd-1, Cmd-2 for tab switching) keep working.
-- **"Test connection" button on each source row.** A `ping` button
-  in Admin → Sources. Does a HEAD with a 5s `AbortController` timeout;
-  for luma rows resolves to `https://lu.ma/<slug>`. Reports back via
-  toast with the response code + wall time.
 - **One-click "hide all meetups"** in the Admin sources panel. Matches
   the luma worker's noise patterns (meetup, happy hour, tinkerers,
   build club, founders, summit, panel) against every contest's `host`
   field, and toggles `hidden=1` on each match. Useful after the
   initial seed to clean up the table in one go.
-- **Profile menu + dark mode.** A circular avatar in the top bar opens a
-  dropdown with **Settings** (opens the existing Tweaks panel), **Light /
-  Dark** (real toggle — the whole palette swaps), and **Change password**
-  (stub — toasts "coming soon" since there's no auth boundary yet). The
-  Tweaks panel also gets a new `Theme` row so the toggle is reachable from
-  there too. The `vh:tweaks` localStorage key now persists `theme` alongside
-  `accent`, `density`, and `feed`. Dark mode is warm-tinted (not a pure-
-  black invert) so the existing `--ok`/`--warn`/`--bad` semantic colors
-  still read.
+- **Display settings + dark mode.** The top-bar `Aa` control opens the Tweaks
+  panel. The `vh:tweaks` localStorage key persists `theme` alongside `accent`,
+  `density`, and `feed`. Dark mode is warm-tinted (not a pure-black invert) so
+  the existing `--ok`/`--warn`/`--bad` semantic colors still read.
 - **App selector in the sidebar.** A segmented `Vibehack | Both | Vibetrack`
   control sits at the top of the sidebar and filters which modules are shown.
   Modules are now grouped under `VIBEHACK` / `VIBETRACK` section labels, so
@@ -128,6 +168,16 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   one place.
 
 ### Fixed
+- **Static files are allowlisted.** Only the app shell, favicon, and safe
+  `src/*.jsx` paths can reach `serveStatic`; server source, manifests,
+  environment files, Git metadata, and SQLite sidecars return 404.
+- **Graceful shutdown waits for real work.** HTTP, notification timers,
+  workers, the shared browser, and SQLite now stop in order, and active worker
+  promises are tracked so the container grace period can drain them.
+- **Backend mutation edge cases.** Entry progress and JSON collections are
+  normalized, stale contest links are cleared when URLs change, idempotent
+  source creation returns the existing row, scheduled worker status is
+  accurate, and overlapping manual runs are rejected.
 - **Scanners no longer rot every January.** The Devpost, Cerebral Valley, and
   lablab workers used to filter past events with a hardcoded `mentionsYear(text, 2025)`.
   Once the calendar rolled past 2025 the filter silently kept re-adding stale

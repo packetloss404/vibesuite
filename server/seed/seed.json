@@ -11,7 +11,7 @@
   "ENTRIES": [
     { "id": "e1", "hack": "LFH-044", "project": "gradient-scout", "title": "Gradient Scout", "tagline": "Multi-agent RAG over internal wikis.", "team": ["ila", "m.lin", "d.okon"], "progress": 62, "stage": "Building", "deadline": "Apr 27 23:59", "risk": "med", "tasks": [{ "t": "Eval harness", "d": true }, { "t": "Voice wrapper", "d": true }, { "t": "Submit video", "d": false }, { "t": "Write tech memo", "d": false }] },
     { "id": "e2", "hack": "EDG-012", "project": "bramble", "title": "Bramble", "tagline": "Phi-3 on-device planner w/ WebGPU.", "team": ["ila", "k.vas"], "progress": 18, "stage": "Scoping", "deadline": "Apr 29 17:00", "risk": "low", "tasks": [{ "t": "Baseline bench", "d": true }, { "t": "UX sketch", "d": false }, { "t": "Quantize + ship", "d": false }] },
-    { "id": "e3", "hack": "ORB-007", "project": "candlewick", "title": "Candlewick", "tagline": "TBD — tool-calling puzzle solver.", "team": ["ila"], "progress": 4, "stage": "Idea", "deadline": "May 04 20:00", "risk": "low", "tasks": [{ "t": "Pick track", "d": false }, { "t": "Sketch loop", "d": false }] },
+    { "id": "e3", "hack": "ORB-007", "project": "candlewick", "title": "Candlewick", "tagline": "Tool-calling puzzle solver.", "team": ["ila"], "progress": 4, "stage": "Idea", "deadline": "May 04 20:00", "risk": "low", "tasks": [{ "t": "Pick track", "d": false }, { "t": "Sketch loop", "d": false }] },
     { "id": "e4", "hack": "TRC-108", "project": "loop-jockey", "title": "Loop Jockey", "tagline": "Beat-matched transcoder for DJ sets.", "team": ["ila", "r.pesh"], "progress": 100, "stage": "Submitted", "deadline": "Apr 20 23:59", "risk": "done", "tasks": [{ "t": "Submit", "d": true }] }
   ],
   "AGENT_LOG": [

@@ -6,4 +6,6 @@ vibesuite.db-wal
 .env
 .env.local
 dist/
+backups/
+test-results/
 _design/

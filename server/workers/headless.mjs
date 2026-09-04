@@ -276,12 +276,12 @@ export async function run() {
 const INTERVAL_MS = Number(process.env.HEADLESS_INTERVAL_MS || 2 * 60 * 60_000); // 2h
 let timer = null;
 
-export function start() {
+export function start(runWorker = run) {
   if (timer) return;
   if (process.env.HEADLESS_ON_START !== '0') {
-    run().catch((e) => log('bad', `scan.headless crash: ${e.message}`));
+    runWorker().catch((e) => log('bad', `scan.headless crash: ${e.message}`));
   }
-  timer = setInterval(() => run().catch((e) => log('bad', `scan.headless crash: ${e.message}`)), INTERVAL_MS);
+  timer = setInterval(() => runWorker().catch((e) => log('bad', `scan.headless crash: ${e.message}`)), INTERVAL_MS);
   log('info', `scan.headless started — interval ${Math.round(INTERVAL_MS / 1000)}s`);
 }
 

@@ -7,16 +7,18 @@ The full local-dev loop, conventions, and the things that bite on Windows.
 ```bash
 git clone git@github.com:packetloss404/vibesuite.git
 cd vibesuite
-npm install
+npm ci
+npm run build
 npm start           # or: npm run dev  (watch mode)
 ```
 
 Then open http://127.0.0.1:9080. Health check at `/healthz`.
 
-`npm start` runs `node server/index.mjs`. `npm run dev` is the same with
-`--watch`, so it restarts on any change under `server/`. The frontend
-**is not** watched — reload the browser tab to pick up changes to `src/*.jsx`
-or `index.html`. That's intentional: there's no bundler in the loop.
+`npm start` serves an existing build and fails with a clear error if `dist/`
+is missing. `npm run build` compiles the frontend. `npm run dev` builds and
+watches frontend inputs and runs the backend in Node watch mode; refresh the
+browser after an edit. The production image compiles assets in a separate
+build stage.
 
 ## Recommended git config (Windows especially)
 
@@ -55,30 +57,20 @@ git config core.fileMode false
 
 ### Frontend
 
-- React 18 via `unpkg.com`, JSX transpiled in-browser by
-  `@babel/standalone`. There is no build step. There is no `npm run build`.
-- The four `<script type="text/babel" src="…">` tags in `index.html` are
-  loaded in order: `data.jsx`, `components.jsx`, `modules.jsx`, `app.jsx`.
-  Order matters — `data.jsx` defines `__vh_bootstrap`, which `app.jsx`
-  awaits before rendering.
-- Every component is attached to `window` at the bottom of its file (see
-  `components.jsx` for the pattern: `Object.assign(window, { Chip, Bar, … })`).
-  This is the cheap-and-cheerful way to make components and helpers
-  visible across the four files without an `import` system.
-- If you add a new component, give it a `Window` slot AND `import` /
-  reference it from where it's used. The `window.X` assignment is for
-  cross-file discovery; inside a single file you can still reference
-  the binding directly.
-- Styling: all CSS lives in `index.html` as a single `<style>` block.
-  Tokens (colors, sizes, fonts) are CSS variables under `:root`. Three
-  accent variants (`indigo` / `green` / `amber`), three density variants
-  (`comfortable` / `standard` / `compact`), and a `light` / `dark` theme
-  are toggled by `data-accent` / `data-density` / `data-theme` on
-  `<html>`. When adding a new color, define it for **both** themes
-  (light is the default under `:root`, dark overrides under
-  `html[data-theme="dark"]`) so the swap doesn't break contrast.
-- New modal forms: use the `Modal` primitive. It handles focus trap,
-  escape, body scroll lock, and return focus for you.
+- React components use explicit ES imports/exports. `src/main.jsx` is the
+  bundle entry point; `src/agents.jsx` owns the shared worker context.
+- Styles live in `src/styles.css`; `index.html` is the shell template. The
+  build injects hashed asset references into `dist/index.html`. Do not edit
+  generated files or remove the `app-assets` template marker.
+- React, esbuild, Inter and JetBrains Mono are pinned in the lockfile. The
+  browser loads all runtime assets locally.
+- Colors and density still use CSS variables and `data-theme`, `data-accent`,
+  and `data-density` attributes. Check both themes and narrow screens.
+- Use the shared Modal primitive for forms and `subscribeNew` for pending
+  creation actions. Cross-app navigation must preserve the intended record
+  or action when changing app modes.
+- Deadline rules live in `shared/deadlines.mjs`; do not independently parse
+  freeform dates in new attention or notification code.
 
 ### Git workflow
 
@@ -92,10 +84,8 @@ git config core.fileMode false
 
 ## Common gotchas
 
-- **Frontend looks blank, console says "X is not defined"** — the script
-  you added a component to loaded before the file that defines it. Move
-  the `Object.assign(window, { … })` line to the bottom of the file and
-  make sure the `<script>` order in `index.html` puts the definer first.
+- **Frontend looks blank** — check the browser console for import errors and
+  run `npm run build`. The backend serves `dist/`, not source JSX.
 - **Scanner added nothing** — `mentionsYear` / `isPastEvent` filter is
   dynamic now, but the source might still be disabled in the `sources`
   table. Check `GET /api/sources` and look at the `enabled` field plus
@@ -103,9 +93,8 @@ git config core.fileMode false
 - **`npm run dev` didn't reload after a server change** — the `--watch`
   flag is process-level; it doesn't pick up new files added while it's
   running. `Ctrl+C` and restart.
-- **Editing `index.html` and seeing nothing change** — your browser is
-  serving from cache. Hard-reload (Ctrl+Shift+R) or open DevTools →
-  Network → "Disable cache".
+- **Editing frontend files and seeing nothing change** — run the frontend
+  watcher with `npm run dev`, or rebuild then reload.
 - **CSV import split a task in two** — `team` and `tasks` cells are
   pipe-separated (`ila|m.lin|d.okon`; `[x] one|two|three`). If a task
   text contains a `|`, the import treats it as two tasks. Re-export
@@ -115,19 +104,22 @@ git config core.fileMode false
 
 ## Testing
 
-`npm test` runs `node --test "test/**/*.test.mjs"`. The suite covers:
+`npm test` runs unit and integration tests under `test/` and `server/`, using
+`node:test` and temporary SQLite databases. Besides helper coverage, complete
+workflows cover HTTP CSV round-trips, restart timestamp preservation, real
+notification generation, repeat scans, worker errors/overlap, authentication,
+attention rules, live WAL backups, checksums, retention, and recovery refusal.
 
-- `test/lib.test.mjs` — `server/lib.mjs` (year / URL helpers). 16
-  tests, pure functions, no setup.
-- `test/db.test.mjs` — `server/db.mjs`. Runs against a temp-file
-  SQLite with `VH_NO_SEED=1`. Covers log retention, hack/entry
-  CRUD, canonical URL normalization, `gitRemoteKey`, deadline
-  parsing. 10 tests.
-- `test/csv.test.mjs` — `server/csv.mjs`. Round-trip, escaping,
-  clamping, blank rows, missing titles. 8 tests.
+`npm run test:browser` first builds local assets, then runs Puppeteer against
+an isolated server/database. It blocks external asset requests and checks all
+screens, cross-app creation, attention actions, mobile width, and failure
+feedback. Install Chrome with `npx puppeteer browsers install chrome`, or set
+`PUPPETEER_EXECUTABLE_PATH`; installed Chrome/Edge is detected on Windows.
+Screenshots are written to the ignored `test-results/` directory.
 
-When adding a new test file: put it under `test/` with a `.test.mjs`
-suffix, and the glob picks it up automatically. Use `node:test` and
+Put broadly reusable unit tests under `test/`; colocate server-specific
+security and regression tests under `server/`. In both locations use the
+`.test.mjs` suffix so the package script discovers them; browser tests live separately under `browser-tests/`. Use `node:test` and
 `node:assert/strict` (no transpiler needed; Node 20+).
 
 When adding tests that need the DB: set `process.env.VH_DB_PATH` to a
@@ -135,3 +127,35 @@ temp path *before* the dynamic `import('../server/db.mjs')` — ESM
 hoists `import` statements to the top of the module, so a static
 `import` would race the env-var set. The `test/db.test.mjs` file is
 the canonical example.
+
+## Recovery
+
+Use `npm run db:backup`, `npm run db:restore`, and `npm run db:verify`. See
+[BACKUP.md](./BACKUP.md) for safe paths, retention, and a recovery drill.
+
+## Production container
+
+The tracked `Dockerfile` and `compose.yaml` describe the current production
+shape. Compose binds `127.0.0.1:6425`, stores SQLite under `./data`, mounts
+repositories read-only from `./repos`, runs the container filesystem read-only,
+and exposes `/healthz` as its health check. Caddy terminates TLS separately for
+`vibesuite.example.com`.
+
+Before starting Compose, create a deployment-local `.env` containing all three
+auth values documented in [ENVIRONMENT.md](./ENVIRONMENT.md). Do not commit it.
+The repository mount in tracked Compose is a safe placeholder; point it at the
+intended host repo roots through deployment-local configuration before relying
+on repo scans.
+
+Minimum verification after a deployment:
+
+1. `docker compose ps` reports `running` and `healthy`.
+2. Public `/healthz` returns 200 and `/login` renders a form.
+3. Anonymous `/` redirects to `/login`; anonymous `/api/hacks` returns 401.
+4. A valid login returns 303 plus a Secure, HttpOnly session cookie; the cookie
+   can access `/` and `/api/hacks`.
+5. A protected source path such as `/server/index.mjs` returns 404 after login.
+6. Container logs contain no startup, shutdown, or request-handler errors.
+
+Deployment is not a substitute for version control: reconcile and commit the
+working tree separately, and record user-visible changes in `CHANGELOG.md`.

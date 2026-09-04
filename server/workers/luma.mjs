@@ -31,7 +31,6 @@ const ENV_SLUGS = (process.env.LUMA_CALENDARS || DEFAULT_SLUGS.join(','))
 
 const STRONG_HACKATHON_PATTERNS = [
   /\bhackathon\b/i,
-  /hackathon/i,
   /\bhack\s*day\b/i,
   /\bhack\s*week(?:end)?\b/i,
   /\bbuildathon\b/i,
@@ -167,14 +166,16 @@ function shouldHideForAttendance(attendanceMode, classification) {
 const reclassifyLumaStmt = db.prepare("UPDATE hacks SET hidden=?, tracks=? WHERE id=? AND source='luma'");
 
 export function reclassifyStoredLumaEvents() {
-  const rows = db.prepare("SELECT id, name, tracks, source, source_key, attendance_mode FROM hacks WHERE source='luma'").all();
+  // Legacy rows lack the original description. Preserve their classification
+  // until a fresh provider response supplies the complete inputs.
+  const rows = db.prepare("SELECT * FROM hacks WHERE source='luma' AND classification_text!=''").all();
   let changed = 0;
   for (const row of rows) {
     const currentTracks = JSON.parse(row.tracks || '[]');
     const slug = row.source_key || currentTracks.find((track) => track && track !== 'Hackathon' && track !== 'Meetup' && track !== 'Vibe Coding' && track !== 'Builder Event') || '';
-    const classification = classifyLumaEvent({ name: row.name });
+    const classification = classifyLumaEvent({ name: row.classification_text });
     const nextTracks = JSON.stringify([classification.track, slug].filter(Boolean));
-    const hidden = shouldHideForAttendance(row.attendance_mode || 'unknown', classification);
+    const hidden = row.visibility_override ?? shouldHideForAttendance(row.attendance_mode || 'unknown', classification);
     const info = reclassifyLumaStmt.run(hidden ? 1 : 0, nextTracks, row.id);
     changed += info.changes;
   }
@@ -210,7 +211,8 @@ function insertEvent({ ev, calendarSlug, host }) {
   const id = 'luma_' + ev.api_id.replace(/^evt-/, '');
   const code = 'LUMA-' + ev.api_id.slice(-6).toUpperCase();
   const classification = classifyLumaEvent(ev);
-  if (!classification.keep) return { inserted: false, isHackish: false };
+  const existing = db.prepare('SELECT * FROM hacks WHERE id=?').get(id);
+  if (!classification.keep && !existing) return { inserted: false, isHackish: false };
   const tracks = JSON.stringify([
     classification.track,
     calendarSlug || '',
@@ -220,6 +222,14 @@ function insertEvent({ ev, calendarSlug, host }) {
   const location = extractLocation(ev);
   const attendanceMode = extractAttendanceMode(ev, location);
   const hidden = shouldHideForAttendance(attendanceMode, classification);
+  const classificationText = [ev.name, ev.description, ev.event_type].filter(Boolean).join(' ');
+  if (existing) {
+    // Conservatively preserve legacy visibility, whose origin is unknown.
+    const override = existing.visibility_override ?? (existing.classification_text ? null : existing.hidden);
+    db.prepare('UPDATE hacks SET classification_text=?, tracks=?, attendance_mode=?, hidden=?, visibility_override=? WHERE id=?')
+      .run(classificationText, tracks, attendanceMode, override ?? (hidden ? 1 : 0), override, id);
+    return { inserted: false, isHackish: classification.keep };
+  }
   const info = insStmt.run(
     id, code, ev.name || 'Untitled Lu.ma event', host || 'Lu.ma',
     fmtDay(ev.start_at), fmtDay(ev.end_at), '—',
@@ -228,6 +238,7 @@ function insertEvent({ ev, calendarSlug, host }) {
     'luma', url, location, attendanceMode, 'lu.ma', hidden ? 1 : 0, calendarSlug || '', urlKey,
     normalizeDeadlineAt(ev.start_at), normalizeDeadlineAt(ev.end_at), normalizeDeadlineAt(ev.end_at)
   );
+  if (info.changes) db.prepare('UPDATE hacks SET classification_text=? WHERE id=?').run(classificationText, id);
   return { inserted: info.changes > 0, isHackish: true };
 }
 
@@ -297,10 +308,10 @@ export async function run() {
 const INTERVAL_MS = Number(process.env.LUMA_INTERVAL_MS || 30 * 60_000);
 let timer = null;
 
-export function start() {
+export function start(runWorker = run) {
   if (timer) return;
-  run().catch((e) => log('bad', `scan.luma crash: ${e.message}`));
-  timer = setInterval(() => run().catch((e) => log('bad', `scan.luma crash: ${e.message}`)), INTERVAL_MS);
+  runWorker().catch((e) => log('bad', `scan.luma crash: ${e.message}`));
+  timer = setInterval(() => runWorker().catch((e) => log('bad', `scan.luma crash: ${e.message}`)), INTERVAL_MS);
   log('info', `scan.luma started — interval ${Math.round(INTERVAL_MS / 1000)}s`);
 }
 

@@ -26,7 +26,7 @@ filter the modules by which app they came from.
 
 ## Stack
 
-- frontend: React via in-browser Babel (no build step)
+- frontend: React with a pinned esbuild pipeline; JavaScript, CSS, and fonts are served locally
 - backend: Hono on Node.js
 - database: SQLite via `better-sqlite3` (a single `vibesuite.db`)
 - discovery: Puppeteer + fetch workers (contest scanners)
@@ -35,15 +35,22 @@ filter the modules by which app they came from.
 ## Run Locally
 
 ```bash
-npm install
+npm ci
+npm run build   # compile local browser assets into dist/
 npm start        # or: npm run dev   (watch mode)
 ```
 
 Open http://127.0.0.1:9080 · health check at `/healthz`.
 
 The first start seeds demo contests, submissions, and repos. For an empty
-start, `VH_NO_SEED=1 npm start`. Static serving is locked down: `.env`,
-`.git`, and any `*.db` / `*.sqlite*` file are blocked with `403`.
+start, `VH_NO_SEED=1 npm start`. Static serving is allowlisted to the app
+shell (`index.html`, `favicon.svg`, and compiled `assets/**` under `dist/`); server source, manifests,
+environment files, and database files are not web-accessible.
+
+The deployed instance runs in Docker on `127.0.0.1:6425` behind Caddy at
+[vibesuite.example.com](https://vibesuite.example.com). Public deployments use
+the built-in login page and signed, secure session cookies. See
+[docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) for the required auth settings.
 
 ## Documentation
 
@@ -57,25 +64,25 @@ The detail lives in `docs/`. One topic per file, no duplication.
 | [docs/REPOS.md](./docs/REPOS.md) | The Repos module: scanner config, fields, linking to submissions. |
 | [docs/DATA.md](./docs/DATA.md) | SQLite tables, columns, indexes, and the migration story. |
 | [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | Local-dev loop, conventions, common gotchas, testing. |
-| [docs/ROADMAP.md](./docs/ROADMAP.md) | "5 tonight, 5 this week, 1 to remove" — what's on the list. |
+| [docs/BACKUP.md](./docs/BACKUP.md) | Consistent live backups, verification, retention, and safe restore. |
+| [docs/ROADMAP.md](./docs/ROADMAP.md) | Ordered implementation plan and delivery gates for open work. |
+| [backlog.md](./backlog.md) | Canonical list of open product, security, and maintenance work. |
 | [CHANGELOG.md](./CHANGELOG.md) | Version history. |
 
 ## What's next
 
-A short version of [docs/ROADMAP.md](./docs/ROADMAP.md). The full version
-has rationale and rough order.
+The canonical list is [backlog.md](./backlog.md); the ordered delivery plan
+is [docs/ROADMAP.md](./docs/ROADMAP.md). Local frontend builds and tested
+backup/restore are implemented. Current priorities are the authentication
+lifecycle and deployment hardening; GitHub issue import and an iCalendar feed
+follow those foundations.
 
-**Tonight (small, low-risk):** all five done. log retention, toast on
-failed mutations, keyboard shortcuts for the app switcher, "ping"
-button on each source row, one-click hide for noisy hosts.
-
-**By end of week:** three of five done. `npm test` (24 tests passing
-across lib, db, csv), in-app notifications (bus-driven rules + bell +
-badge), CSV import/export for entries. Still on the list: GitHub
-issues import, iCalendar feed at `/api/calendar.ics`.
-
-**To remove:** nothing on the list right now. Cleared out by earlier
-passes.
+Today now starts with **Needs attention**: overdue and upcoming build/contest
+deadlines, blocked repositories, missing repository/demo links on builds, and
+failed scans. Filters narrow the queue; each action opens the relevant record.
+The queue refreshes every 30 seconds and after mutations. Submitted entries
+are excluded. Backend checks run with `npm test`; real browser workflows run
+with `npm run test:browser`.
 
 ## Origin
 

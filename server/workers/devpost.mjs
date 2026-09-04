@@ -97,7 +97,9 @@ function isPastEvent(value) {
 function statusFor(row) {
   const text = [row.status, row.state, row.open_state, row.challenge_status].filter(Boolean).join(' ');
   if (/ended|closed|past|finished|complete/i.test(text)) return 'closed';
-  const end = new Date(row.end_date || row.ends_at || row.deadline || 0);
+  if (/\bopen\b/i.test(text)) return 'open';
+  if (/\bupcoming\b/i.test(text)) return 'upcoming';
+  const end = new Date(row.end_date || row.ends_at || row.deadline || normalizeDeadlineAt(row.submission_period_dates) || NaN);
   if (!Number.isNaN(end.getTime()) && end.getTime() < Date.now()) return 'closed';
   return 'upcoming';
 }
@@ -108,7 +110,6 @@ function cleanText(value) {
 
 function normalizeDateLabel(value) {
   return cleanText(value)
-    .replace(/,\s*20\d{2}\b/g, '')
     .toLowerCase()
     .replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
@@ -117,12 +118,14 @@ function parseSubmissionPeriod(value) {
   const text = cleanText(value);
   if (!text) return { starts: '—', ends: '—' };
   const [rawStart, rawEnd] = text.split(/\s+-\s+/);
-  const starts = normalizeDateLabel(rawStart);
+  const year = text.match(/\b\d{4}\b/)?.[0];
+  let starts = normalizeDateLabel(rawStart);
   let ends = normalizeDateLabel(rawEnd || rawStart);
-  if (/^\d{1,2}$/.test(ends)) {
+  if (/^\d{1,2}(?:,?\s+\d{4})?$/.test(ends)) {
     const month = starts.match(/^[A-Za-z]+/)?.[0];
     if (month) ends = `${month} ${ends}`;
   }
+  if (year && !/\b\d{4}\b/.test(starts)) starts += `, ${year}`;
   return { starts, ends };
 }
 
@@ -251,10 +254,10 @@ export async function run() {
 
 const INTERVAL_MS = Number(process.env.DEVPOST_INTERVAL_MS || 60 * 60_000);
 let timer = null;
-export function start() {
+export function start(runWorker = run) {
   if (timer) return;
-  run().catch((e) => log('bad', `scan.devpost crash: ${e.message}`));
-  timer = setInterval(() => run().catch((e) => log('bad', `scan.devpost crash: ${e.message}`)), INTERVAL_MS);
+  runWorker().catch((e) => log('bad', `scan.devpost crash: ${e.message}`));
+  timer = setInterval(() => runWorker().catch((e) => log('bad', `scan.devpost crash: ${e.message}`)), INTERVAL_MS);
   log('info', `scan.devpost started — interval ${Math.round(INTERVAL_MS / 1000)}s`);
 }
 export function stop() { if (timer) clearInterval(timer), timer = null; }

@@ -9,7 +9,7 @@ one browser tab.
               ┌──────────────────────────────────────────────┐
               │             Hono (server/index.mjs)          │
               │                                              │
-   fetch ───► │   routes  ──►  queries (server/db.mjs)       │
+   fetch ───► │   auth ──► routes ──► queries (server/db.mjs)│
               │                │                            │
               │                ▼                            │
               │           SQLite (vibesuite.db)             │
@@ -20,11 +20,11 @@ one browser tab.
               │    devpost)   SSE stream → /api/log/stream  │
               └──────────────────────────────────────────────┘
                                     │
-                                    ▼  serveStatic
+                                    ▼  allowlisted serveStatic
               ┌──────────────────────────────────────────────┐
               │   index.html                                 │
-              │     React + Babel-standalone (no build)      │
-              │     src/data.jsx        (bootstrap + seed)   │
+              │     React + local esbuild assets      │
+              │     src/data.jsx        (bootstrap + API state)│
               │     src/components.jsx  (shared primitives)  │
               │     src/modules.jsx     (Contests, Repos, …) │
               │     src/app.jsx         (shell + router)     │
@@ -35,9 +35,14 @@ one browser tab.
 
 | File | Responsibility |
 |---|---|
-| `server/index.mjs` | Hono app, route handlers, static serving, body cap, repo scan, SSE log stream. |
+| `server/index.mjs` | Hono app, auth middleware/routes, route handlers, static allowlist, body caps, repo scan, SSE log stream, and graceful shutdown. |
+| `server/auth.mjs` | Constant-time credential comparison, HMAC-signed session tokens, and the standalone login page. |
 | `server/db.mjs` | `better-sqlite3` connection, schema + idempotent `ALTER TABLE` migrations, the `queries` object (every read/mutation). |
 | `server/bus.mjs` | Tiny `EventEmitter` wrapper that also appends to `agent_log`. One place, two effects. |
+| `server/csv.mjs` | RFC 4180 entry import/export and field normalization. |
+| `server/notifications.mjs` | Notification rules, timers, pruning, and bus subscriptions. |
+| `server/source-health.mjs` | Shared source-health schema and update helpers for scanner workers. |
+| `server/url-fetch.mjs` | Size-bounded public HTTP fetches with SSRF, DNS-rebinding, and redirect protection. |
 | `server/workers/index.mjs` | Worker registry, state machine (`busy` / `idle` / `error`), `startAll()` / `runOne()`. |
 | `server/workers/luma.mjs` | Lu.ma calendar scanner. |
 | `server/workers/headless.mjs` | Puppeteer/Chromium for JS-rendered sites (Cerebral Valley, lablab.ai). |
@@ -46,7 +51,7 @@ one browser tab.
 
 ## Data model
 
-`vibesuite.db` is a single SQLite file with five tables. Schema lives in
+`vibesuite.db` is a single SQLite file with six tables. Schema lives in
 `server/db.mjs` and is created on first run; new columns are added via
 `ensureColumn()` so existing databases migrate forward.
 
@@ -56,26 +61,36 @@ one browser tab.
 | `entries` | Your submissions. `stage = 'Submitted'` archives them out of "active". |
 | `sources` | What the workers are allowed to scan. |
 | `agent_log` | Append-only log of worker activity. |
+| `notifications` | Read/unread in-app notifications emitted from worker and data events. |
 | `repos` | Tracked local git repos (from Vibetrack). |
 
 Indexes: `idx_hacks_source_url_key`, `idx_entries_hack_id`,
 `idx_entries_contest_url_key`, `idx_sources_url_key`, `idx_repos_updated_at`,
-`idx_agent_log_created_at`.
+`idx_agent_log_created_at`, `idx_notifications_created_at`, and
+`idx_notifications_kind_source`.
 
 For column-level detail see [DATA.md](./DATA.md).
 
 ## Frontend modules
 
-The frontend is intentionally buildless: React 18 + Babel-standalone loaded
-from `unpkg.com`, with our four `.jsx` files mounted as `<script type="text/babel">`
-in order. See [DEVELOPMENT.md](./DEVELOPMENT.md) for the no-build conventions.
+The frontend uses pinned React and esbuild packages. `src/main.jsx` imports the
+application, styles, display settings, and locally packaged fonts. The build
+writes content-hashed assets and the HTML shell to `dist/`; the server serves
+only that directory. No JSX compilation or remote runtime assets run in the
+browser. Components use ES module imports and exports. The existing API
+bootstrap globals remain an incremental refactoring opportunity.
 
 | File | What it defines |
 |---|---|
-| `src/data.jsx` | Seed data + `window.__vh_bootstrap` / `__vh_refresh` / `__vh_mut` / `__vh_toast`. Runs first. |
-| `src/components.jsx` | Shared primitives: `Chip`, `Bar`, `Logo`, `Sec`, `Modal`, `ConfirmDialog`, `AgentLog`. Each is attached to `window` so other files can reference it. |
-| `src/modules.jsx` | The four routes: `Contests`, `Entries` (Submissions), `Repos`, `AdminPanel` (with `SourcesPanel`, `AgentAdminPanel`, `AdminLogPanel`). |
+| `src/data.jsx` | API bootstrap state + `window.__vh_bootstrap` / `__vh_refresh` / `__vh_mut` / `__vh_toast`. Runs first. |
+| `src/components.jsx` | Shared primitives: `Chip`, `Bar`, `Logo`, `Sec`, `Modal`, `ConfirmDialog`, `AgentLog`. Exported as ES modules. |
+| `src/modules.jsx` | The five screens: Today, `Contests`, `Entries` (Submissions), `Repos`, `AdminPanel` (with `SourcesPanel`, `AgentAdminPanel`, `AdminLogPanel`). |
 | `src/app.jsx` | Shell: `Sidebar` + `AppSwitcher` + `TopBar` + module router + keyboard shortcuts. Runs last, calls `__vh_bootstrap()` then mounts `<App />`. |
+
+| `src/attention.jsx` | Actionable Today queue, filters, refresh and error states. |
+| `src/agents.jsx` | Shared worker status context, refreshed after mutations. |
+| `shared/deadlines.mjs`, `shared/attention.mjs` | Canonical deadline and attention rules used by server/UI. |
+| `server/storage.mjs`, `scripts/storage.mjs` | Verified online backups and restore to a new path. |
 
 ## Cross-app linking
 
@@ -88,15 +103,27 @@ shows a "linked repo" chip on each entry; the Repos page shows a
 
 ## Event flow for a single page load
 
-1. Browser hits `/` → static serving returns `index.html`.
-2. React, ReactDOM, and Babel-standalone load from unpkg.
-3. `data.jsx` runs first and starts `__vh_bootstrap()` — six parallel
-   `fetch()` calls to `/api/hacks`, `/api/entries`, `/api/log`,
-   `/api/calendar`, `/api/sources`, `/api/repos`. The results are written
-   onto `window.{HACKS,ENTRIES,AGENT_LOG,MONTH,CAL_EVENTS,SOURCES,REPOS}`.
-4. `components.jsx`, `modules.jsx`, `app.jsx` load in order.
-5. `app.jsx` awaits the bootstrap promise, then renders `<App />`.
-6. The App's `Sidebar` polls `/api/workers/status` every 8 seconds and
-   stashes the latest on `window.__vh_agents` for `AgentAdminPanel`.
-7. `Components.jsx`'s `AgentLog` opens an `EventSource` to
-   `/api/log/stream` for live log updates.
+1. Browser hits `/`. With auth enabled, an invalid or missing session redirects
+   to `/login`; a successful login sets a signed secure cookie and redirects
+   back to `/`.
+2. The static allowlist returns `dist/index.html` and local compiled JavaScript,
+   CSS, and font assets.
+3. `app.jsx` calls `__vh_bootstrap()` for contests, entries, log, calendar,
+   sources, and repos before mounting the application.
+4. `AgentsProvider` polls worker status every eight seconds and on refresh.
+5. Today polls `/api/attention` every 30 seconds and after mutations.
+6. The live log subscribes to `/api/log/stream`.
+7. Cross-app actions switch to Both when needed and persist pending creation
+   intent until the destination module mounts. Record links preserve selection.
+
+## Production topology
+
+The tracked Compose service runs as an unprivileged Node user with a read-only
+root filesystem, a writable `/data` bind mount, read-only `/repos`, and a 30s
+shutdown grace period. It binds `127.0.0.1:6425`; a separate Caddy server
+terminates TLS and proxies `https://vibesuite.example.com` to that address.
+
+The SQLite database is the only persistent application state. WAL mode means a
+filesystem copy of only `vibesuite.db` is not a guaranteed consistent backup;
+use the tested storage commands in [BACKUP.md](./BACKUP.md). Restricting host port 6425 to
+the Caddy source is tracked separately as `VS-003`.

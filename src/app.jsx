@@ -1,3 +1,9 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
+import { safeExternalUrl } from './components.jsx';
+import { Today, Contests, Entries, Repos, AdminPanel } from './modules.jsx';
+import { AgentsProvider, useAgents } from './agents.jsx';
+import { captureHashTarget } from './navigation.mjs';
 /* ------------------------------------------------------------------
  * App shell — sidebar + header + module router
  * ------------------------------------------------------------------ */
@@ -15,7 +21,7 @@ const APP_MODULES = {
 };
 
 function normalizeRoute(value) {
-  const route = String(value || '').replace(/^#\/?/, '');
+  const route = String(value || '').replace(/^#\/?/, '').split('/')[0];
   if (route === 'credits') return 'entries';
   if (route === 'discovery') return 'contests';
   if (route === 'sources') return 'admin';
@@ -32,37 +38,6 @@ function defaultRouteForApp(app) {
   if (app === 'both') return 'today';
   return APP_MODULES[app]?.defaultRoute || 'today';
 }
-
-/* Worker status — polled once, shared with everyone that needs it.
- * `useAgents()` is a hook consumed by Sidebar (footer pulse) and
- * AgentAdminPanel / AdminLogPanel (status table). Without this context
- * those panels were reading a window-level global that only updated
- * when the Sidebar happened to be mounted, so the Admin views showed
- * stale status between mutations. */
-const AgentsContext = React.createContext([]);
-function AgentsProvider({ children }) {
-  const [agents, setAgents] = useState([]);
-  useEffect(() => {
-    let abort = false;
-    const poll = async () => {
-      try {
-        const r = await fetch('/api/workers/status');
-        const rows = await r.json();
-        if (!abort) setAgents(Array.isArray(rows) ? rows : []);
-      } catch {}
-    };
-    poll();
-    const id = setInterval(poll, 8000);
-    return () => { abort = true; clearInterval(id); };
-  }, []);
-  return React.createElement(AgentsContext.Provider, { value: agents }, children);
-}
-function useAgents() {
-  return React.useContext(AgentsContext);
-}
-
-/* Expose on window so cross-file consumers (modules.jsx) can call it. */
-Object.assign(window, { useAgents });
 
 function AppSwitcher({ app, setApp }) {
   const opts = [
@@ -146,8 +121,7 @@ function Sidebar({ route, go, app, setApp }) {
 
       <div className="sb-footer">
         <span className="pulse" />
-        <span>{agents.some(a=>a.state==='error') ? 'admin needs attention' : 'all systems green'}</span>
-        <span style={{marginLeft:'auto', color:'var(--fg-4)'}}>v0.3.1</span>
+        <span>{agents.some(a=>a.state==='error') ? 'admin needs attention' : agents.some(a=>a.state==='busy') ? 'scans running' : agents.some(a=>a.lastRun) ? 'workers healthy' : agents.length ? 'no scans run yet' : 'worker status unavailable'}</span>
       </div>
     </aside>
   );
@@ -163,6 +137,7 @@ function NotificationsBell() {
   const load = async () => {
     try {
       const r = await fetch('/api/notifications?limit=30');
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
       setItems(Array.isArray(data?.items) ? data.items : []);
       setUnread(Number(data?.unread) || 0);
@@ -172,7 +147,6 @@ function NotificationsBell() {
   useEffect(() => {
     if (!open) return;
     load();
-    return () => {};
   }, [open]);
 
   /* Keep the unread badge fresh — poll every 20s, and refresh when the
@@ -212,7 +186,8 @@ function NotificationsBell() {
         window.location.hash = n.link;
         setOpen(false);
       } else {
-        window.open(n.link, '_blank', 'noopener,noreferrer');
+        const url = safeExternalUrl(n.link);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
       }
     }
   };
@@ -224,11 +199,12 @@ function NotificationsBell() {
    * server had a different view (e.g. another tab marked it read). */
   const removeOne = (id, event) => {
     event?.stopPropagation?.();
+    const removed = items.find((n) => n.id === id);
     setItems((prev) => prev.filter((n) => n.id !== id));
-    setUnread((u) => Math.max(0, u - 1));
+    if (removed && !removed.read_at) setUnread((u) => Math.max(0, u - 1));
     fetch(`/api/notifications/${id}`, { method: 'DELETE' })
       .then(load)
-      .catch(() => {});
+      .catch(load);
   };
 
   return (
@@ -279,26 +255,28 @@ function NotificationsBell() {
             {items.map((n) => (
               <div
                 key={n.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpen(n)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(n); } }}
                 style={{
                   display:'grid', gridTemplateColumns:'1fr auto',
                   alignItems:'start', gap:8,
-                  padding:'8px 12px', borderBottom:'1px solid var(--border)',
+                  padding:'0 8px 0 0', borderBottom:'1px solid var(--border)',
                   background: n.read_at ? 'transparent' : 'var(--bg-2)',
-                  cursor:'pointer', fontFamily:'inherit', fontSize:'inherit', color:'inherit',
                 }}
               >
-                <div>
+                <button
+                  type="button"
+                  onClick={() => onOpen(n)}
+                  style={{
+                    border:0, background:'transparent', color:'inherit', cursor:'pointer',
+                    fontFamily:'inherit', fontSize:'inherit', textAlign:'left', padding:'8px 12px',
+                  }}
+                >
                   <div style={{display:'flex', alignItems:'center', gap:8, marginBottom:2}}>
-                    <span className={`chip ${kindTone(n.kind)}`} style={{padding:'1px 6px'}}>{n.kind.replace('_', ' ')}</span>
+                    <span className={`chip ${kindTone(n.kind)}`} style={{padding:'1px 6px'}}>{String(n.kind || 'notification').replaceAll('_', ' ')}</span>
                     <span style={{fontWeight: n.read_at ? 400 : 600, color:'var(--fg)'}}>{n.title}</span>
                   </div>
                   {n.body && <div style={{color:'var(--fg-3)', fontSize:11, lineHeight:1.4}}>{n.body}</div>}
                   <div style={{color:'var(--fg-4)', fontSize:10.5, marginTop:2}}>{n.created_at}</div>
-                </div>
+                </button>
                 <button
                   type="button"
                   aria-label="Delete notification"
@@ -318,104 +296,15 @@ function NotificationsBell() {
   );
 }
 
-function ProfileMenu() {
-  /* Single-user app, no real auth, but a profile menu is the right shape
-   * for the future (real name, real password, real auth). The avatar
-   * shows an initial + a generated accent ring; the dropdown header
-   * shows a name + a "local user" subtitle so it's obvious this is a
-   * placeholder identity until settings adds a real display name. */
-  const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState(() => (window.__vh_tweaks?.get('theme') || 'light'));
-  const menuRef = useRef(null);
-  const buttonRef = useRef(null);
-  const displayName = 'You';
-  const displaySub = 'local user · single-machine';
-  const initial = displayName.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase() || 'U';
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (e) => {
-      if (!menuRef.current?.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    window.__vh_tweaks?.set('theme', next);
-    setTheme(next);
-    window.__vh_toast?.(`Theme: ${next}`, 'ok');
-  };
-
-  const openSettings = () => {
-    window.__vh_tweaks?.open();
-    setOpen(false);
-  };
-
-  const changePassword = () => {
-    setOpen(false);
-    /* Real password support is on the roadmap (would need a server-side
-     * auth boundary the app doesn't have today). Surface it as a toast
-     * so the menu item is discoverable but the user knows it's not live. */
-    window.__vh_toast?.('Change password — coming soon', 'warn');
-  };
-
+function SettingsButton() {
   return (
-    <div ref={menuRef} style={{ position: 'relative' }}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className="profile"
-        aria-label="Open profile menu"
-        aria-haspopup="menu"
-        aria-expanded={open ? 'true' : 'false'}
-        title={displayName}
-        onClick={() => setOpen((o) => !o)}
-      >{initial}</button>
-      {open && (
-        <div
-          className="profile-menu"
-          role="menu"
-          aria-label="Profile"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="pm-hd">
-            <div className="pm-name">{displayName}</div>
-            <div className="pm-sub">{displaySub}</div>
-          </div>
-          <button type="button" role="menuitem" className="pm-item" onClick={openSettings}>
-            <span>Settings</span>
-            <span className="pm-k">accent · density · theme</span>
-          </button>
-          <div className="pm-row" role="menuitem" aria-label={`Theme is ${theme}`}>
-            <span className="pm-row-label">Light / Dark</span>
-            <span className="pm-row-hint">{theme}</span>
-            <button
-              type="button"
-              className="btn"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            >{theme === 'dark' ? '☼' : '☾'}</button>
-          </div>
-          <div className="pm-sep" />
-          <button type="button" role="menuitem" className="pm-item" onClick={changePassword}>
-            <span>Change password</span>
-            <span className="pm-k">soon</span>
-          </button>
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      className="profile"
+      aria-label="Open display settings"
+      title="Display settings"
+      onClick={() => window.__vh_tweaks?.open()}
+    >Aa</button>
   );
 }
 
@@ -474,6 +363,7 @@ function TopBar({ route, go }) {
   ];
 
   const openNew = (item) => {
+    sessionStorage.setItem('vh:new-action', JSON.stringify(item));
     go(item.route);
     setNewOpen(false);
     newButtonRef.current?.focus();
@@ -546,7 +436,7 @@ function TopBar({ route, go }) {
             </div>
           )}
         </div>
-        <ProfileMenu />
+        <SettingsButton />
       </div>
 
       {searchOpen && (
@@ -587,30 +477,35 @@ function TopBar({ route, go }) {
 
 function App() {
   const [route, setRoute] = useState(() => {
+    captureHashTarget();
     const hashRoute = normalizeRoute(window.location.hash);
     if (window.location.hash) return hashRoute;
     return normalizeRoute(localStorage.getItem('vh:route') || 'today');
   });
   const [app, setApp] = useState(() => {
     const stored = localStorage.getItem('vh:app');
-    return stored === 'vibehack' || stored === 'vibetrack' || stored === 'both' ? stored : 'both';
+    const mode = stored === 'vibehack' || stored === 'vibetrack' || stored === 'both' ? stored : 'both';
+    return routesForApp(mode).includes(route) ? mode : 'both';
   });
   const [, bump] = useState(0);
   useEffect(() => {
     localStorage.setItem('vh:route', route);
-    if (window.location.hash !== `#${route}`) window.history.replaceState(null, '', `#${route}`);
+    if (normalizeRoute(window.location.hash) !== route || !window.location.hash) window.history.replaceState(null, '', `#${route}`);
   }, [route]);
   useEffect(() => {
     localStorage.setItem('vh:app', app);
   }, [app]);
-  /* If the active route isn't part of the current app mode (e.g. user
-   * switched to "Vibetrack" while looking at Admin), jump to that app's
-   * default landing page so the page never looks empty. */
+  const go = (k) => {
+    const next = normalizeRoute(k);
+    setApp((mode) => routesForApp(mode).includes(next) ? mode : 'both');
+    setRoute(next);
+  };
+  const changeApp = (mode) => {
+    setApp(mode);
+    if (!routesForApp(mode).includes(route)) setRoute(defaultRouteForApp(mode));
+  };
   useEffect(() => {
-    if (!routesForApp(app).includes(route)) setRoute(defaultRouteForApp(app));
-  }, [app, route]);
-  useEffect(() => {
-    const onHash = () => setRoute(normalizeRoute(window.location.hash));
+    const onHash = () => { captureHashTarget(); go(window.location.hash); };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -619,7 +514,6 @@ function App() {
     window.addEventListener('vh:refresh', h);
     return () => window.removeEventListener('vh:refresh', h);
   }, []);
-  const go = (k) => setRoute(normalizeRoute(k));
 
   // Keyboard shortcuts — G then C/E/R/A for routes, G then 1/2/3 for
   // the app switcher (Vibehack / Both / Vibetrack). Only fires for
@@ -640,17 +534,17 @@ function App() {
         if (routeMap[lower] && allowed.includes(routeMap[lower])) {
           setRoute(routeMap[lower]); e.preventDefault(); gPending = 0;
         } else if (appMap[lower]) {
-          setApp(appMap[lower]); e.preventDefault(); gPending = 0;
+          changeApp(appMap[lower]); e.preventDefault(); gPending = 0;
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [app]);
+  }, [app, route]);
 
   return (
     <AgentsProvider>
-      <Sidebar route={route} go={go} app={app} setApp={setApp} />
+      <Sidebar route={route} go={go} app={app} setApp={changeApp} />
       <main className="main" data-screen-label={'VH · ' + route}>
         <TopBar route={route} go={go} />
         {route === 'today'     && <Today />}
@@ -664,5 +558,5 @@ function App() {
 }
 
 window.__vh_bootstrap().then(() => {
-  ReactDOM.createRoot(document.getElementById('app')).render(<App />);
+  createRoot(document.getElementById('app')).render(<App />);
 });

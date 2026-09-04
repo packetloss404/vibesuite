@@ -21,6 +21,11 @@ missing or unreadable dirs are silently skipped. The scan is shallow — it
 only looks one level deep. The scanner checks for a `.git` directory in
 each immediate child.
 
+In Docker, each configured path must also exist inside the container. Tracked
+Compose mounts `./repos` read-only at `/repos` as a placeholder; mapping the
+actual host repository roots without baking machine-specific paths into the
+repository is tracked as backlog item `VS-009`.
+
 ## Lifecycle
 
 1. `POST /api/repos/scan` (or the `scan now` button in the UI) calls

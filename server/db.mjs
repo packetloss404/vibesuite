@@ -62,6 +62,11 @@ export function canonicalUrlKey(value = '') {
 export function normalizeDeadlineAt(value = '', baseYear = new Date().getFullYear()) {
   const text = String(value || '').trim();
   if (!text || text === '—' || /\b(tba|tbd|to be announced)\b/i.test(text)) return '';
+  // Preserve complete timestamps before applying display-label heuristics.
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
+    const date = new Date(text);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+  }
 
   let working = text.replace(/(\d+)(st|nd|rd|th)\b/gi, '$1').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
   if (/\s(?:-|–|—|to)\s/i.test(working)) {
@@ -183,6 +188,8 @@ ensureColumn('hacks', 'location', "TEXT DEFAULT ''");
 ensureColumn('hacks', 'attendance_mode', "TEXT DEFAULT 'unknown'");
 ensureColumn('hacks', 'website', "TEXT DEFAULT ''");
 ensureColumn('hacks', 'hidden', 'INTEGER DEFAULT 0');
+ensureColumn('hacks', 'visibility_override', 'INTEGER DEFAULT NULL');
+ensureColumn('hacks', 'classification_text', "TEXT DEFAULT ''");
 ensureColumn('hacks', 'source_key', "TEXT DEFAULT ''");
 ensureColumn('hacks', 'registration_status', "TEXT DEFAULT ''");
 ensureColumn('hacks', 'registration_url', "TEXT DEFAULT ''");
@@ -277,7 +284,7 @@ const normalizeHackStmt = db.prepare(`UPDATE hacks
   SET host=?, location=?, attendance_mode=?, website=?, hidden=?, source_key=?, registration_status=?, source_url_key=?, starts_at=?, ends_at=?, due_at=?
   WHERE id=?`);
 const normalizeHacks = db.transaction(() => {
-  const rows = db.prepare('SELECT id, host, tracks, source, source_url, location, attendance_mode, website, hidden, source_key, registered, registration_status, starts, ends, due FROM hacks').all();
+  const rows = db.prepare('SELECT * FROM hacks').all();
   for (const row of rows) {
     let tracks = [];
     try { tracks = JSON.parse(row.tracks || '[]'); } catch {}
@@ -292,7 +299,6 @@ const normalizeHacks = db.transaction(() => {
     if (row.source === 'luma') {
       website ||= 'lu.ma';
       sourceKey ||= tracks.find((t) => t && t !== 'Hackathon' && t !== 'Meetup') || '';
-      if (tracks.includes('Meetup')) hidden = 1;
     }
 
     if (row.source === 'devpost') {
@@ -327,9 +333,9 @@ const normalizeHacks = db.transaction(() => {
       sourceKey,
       registrationStatus,
       canonicalUrlKey(row.source_url || website),
-      normalizeDeadlineAt(row.starts),
-      normalizeDeadlineAt(row.ends),
-      normalizeDeadlineAt(row.due || row.ends),
+      row.starts_at || normalizeDeadlineAt(row.starts),
+      row.ends_at || normalizeDeadlineAt(row.ends),
+      row.due_at || normalizeDeadlineAt(row.due || row.ends),
       row.id,
     );
   }
@@ -339,15 +345,15 @@ const backfillEntryLinks = db.transaction(() => {
   const hacksByCode = new Map(db.prepare('SELECT id, code, source_url_key FROM hacks').all().map((row) => [row.code, row]));
   const hacksByUrlKey = new Map(db.prepare("SELECT id, source_url_key FROM hacks WHERE source_url_key!=''").all().map((row) => [row.source_url_key, row]));
   const updateEntry = db.prepare('UPDATE entries SET hack_id=?, contest_url_key=?, deadline_at=?, contest_deadline_at=? WHERE id=?');
-  const rows = db.prepare('SELECT id, hack, contest_url, deadline, contest_deadline, hack_id FROM entries').all();
+  const rows = db.prepare('SELECT * FROM entries').all();
   for (const row of rows) {
     const contestUrlKey = canonicalUrlKey(row.contest_url);
     const linkedHack = hacksByCode.get(row.hack) || hacksByUrlKey.get(contestUrlKey) || null;
     updateEntry.run(
       row.hack_id || linkedHack?.id || '',
       contestUrlKey,
-      normalizeDeadlineAt(row.deadline),
-      normalizeDeadlineAt(row.contest_deadline),
+      row.deadline_at || normalizeDeadlineAt(row.deadline),
+      row.contest_deadline_at || normalizeDeadlineAt(row.contest_deadline),
       row.id,
     );
   }
@@ -367,10 +373,9 @@ try {
   console.warn('[db] normalization skipped:', e.message);
 }
 
-const hydrateHack = (r) => r && ({ ...r, tracks: JSON.parse(r.tracks || '[]'), registered: !!r.registered, hidden: !!r.hidden });
-const hydrateEntry = (r) => r && ({ ...r, team: JSON.parse(r.team || '[]'), tasks: JSON.parse(r.tasks || '[]') });
-
 const safeParse = (value, fallback) => { try { return JSON.parse(value); } catch { return fallback; } };
+const hydrateHack = (r) => r && ({ ...r, tracks: safeParse(r.tracks || '[]', []), registered: !!r.registered, hidden: !!r.hidden });
+const hydrateEntry = (r) => r && ({ ...r, team: safeParse(r.team || '[]', []), tasks: safeParse(r.tasks || '[]', []) });
 const hydrateRepo = (r) => r && ({
   ...r,
   desc: r.descr || '',
@@ -517,7 +522,7 @@ export const queries = {
   updateHack: (id, patch) => {
     const existing = db.prepare('SELECT * FROM hacks WHERE id=?').get(id);
     if (!existing) return null;
-    const nextTracks = Array.isArray(patch.tracks) ? patch.tracks : JSON.parse(existing.tracks || '[]');
+    const nextTracks = Array.isArray(patch.tracks) ? patch.tracks : safeParse(existing.tracks || '[]', []);
     const next = {
       ...existing,
       ...patch,
@@ -552,35 +557,42 @@ export const queries = {
         next.registration_notes || '',
         next.registered_at || '',
         canonicalUrlKey(next.source_url || next.website),
-        normalizeDeadlineAt(next.starts),
-        normalizeDeadlineAt(next.ends),
-        normalizeDeadlineAt(next.due || next.ends),
+        next.starts === existing.starts ? existing.starts_at : normalizeDeadlineAt(next.starts),
+        next.ends === existing.ends ? existing.ends_at : normalizeDeadlineAt(next.ends),
+        (next.due || next.ends) === (existing.due || existing.ends) ? existing.due_at : normalizeDeadlineAt(next.due || next.ends),
         id,
       );
+    if (Object.hasOwn(patch, 'hidden')) {
+      db.prepare('UPDATE hacks SET visibility_override=? WHERE id=?').run(patch.hidden ? 1 : 0, id);
+    }
     return hydrateHack(db.prepare('SELECT * FROM hacks WHERE id=?').get(id));
   },
   deleteHack: (id) => {
-    db.prepare('DELETE FROM hacks WHERE id=?').run(id);
-    return { id, deleted: true };
+    const info = db.prepare('DELETE FROM hacks WHERE id=?').run(id);
+    return { id, deleted: info.changes > 0 };
   },
   setHackVisibilityBy: ({ field, value, hidden }) => {
     const allowed = new Set(['host', 'website', 'source', 'source_key']);
     if (!allowed.has(field)) throw new Error('invalid match field');
-    const info = db.prepare(`UPDATE hacks SET hidden=? WHERE ${field}=?`).run(hidden ? 1 : 0, value);
+    const info = db.prepare(`UPDATE hacks SET hidden=?, visibility_override=? WHERE ${field}=?`).run(hidden ? 1 : 0, hidden ? 1 : 0, value);
     return { field, value, hidden: !!hidden, changed: info.changes };
   },
   createEntry: ({
     hack,
+    hack_id,
+    hackId: explicitHackId = hack_id,
     title,
     tagline = '',
     project = '',
-    contestName = '',
-    contestHost = '',
-    contestUrl = '',
-    contestDeadline = '',
-    contestPrize = '',
-    repoUrl = '',
-    demoUrl = '',
+    contest_name, contestName = contest_name ?? '',
+    contest_host, contestHost = contest_host ?? '',
+    contest_url, contestUrl = contest_url ?? '',
+    contest_deadline, contestDeadline = contest_deadline ?? '',
+    contest_prize, contestPrize = contest_prize ?? '',
+    repo_url, repoUrl = repo_url ?? '',
+    demo_url, demoUrl = demo_url ?? '',
+    deadline_at,
+    contest_deadline_at,
     notes = '',
     stage = 'Idea',
     progress = 0,
@@ -608,12 +620,12 @@ export const queries = {
         project || title.toLowerCase().replace(/\W+/g, '-'),
         title,
         tagline,
-        JSON.stringify(team),
-        progress,
+        JSON.stringify(Array.isArray(team) ? team : []),
+        Math.max(0, Math.min(100, Number(progress) || 0)),
         stage,
         deadline,
         risk,
-        JSON.stringify(tasks),
+        JSON.stringify(Array.isArray(tasks) ? tasks : []),
         contestName,
         contestHost,
         contestUrl,
@@ -622,10 +634,10 @@ export const queries = {
         repoUrl,
         demoUrl,
         notes,
-        hackId,
+        explicitHackId || hackId,
         contestUrlKey,
-        normalizeDeadlineAt(deadline),
-        normalizeDeadlineAt(contestDeadline),
+        normalizeDeadlineAt(deadline_at || deadline),
+        normalizeDeadlineAt(contest_deadline_at || contestDeadline),
       );
     return hydrateEntry(db.prepare('SELECT * FROM entries WHERE id=?').get(id));
   },
@@ -635,8 +647,8 @@ export const queries = {
     const next = {
       ...existing,
       ...patch,
-      team: Array.isArray(patch.team) ? patch.team : JSON.parse(existing.team || '[]'),
-      tasks: Array.isArray(patch.tasks) ? patch.tasks : JSON.parse(existing.tasks || '[]'),
+      team: Array.isArray(patch.team) ? patch.team : safeParse(existing.team || '[]', []),
+      tasks: Array.isArray(patch.tasks) ? patch.tasks : safeParse(existing.tasks || '[]', []),
       contest_name: patch.contestName ?? patch.contest_name ?? existing.contest_name,
       contest_host: patch.contestHost ?? patch.contest_host ?? existing.contest_host,
       contest_url: patch.contestUrl ?? patch.contest_url ?? existing.contest_url,
@@ -649,6 +661,12 @@ export const queries = {
     };
     const link = findHackLink({ hack: next.hack, contestUrl: next.contest_url });
     const explicitHackId = patch.hackId ?? patch.hack_id;
+    const linkFieldsChanged = Object.hasOwn(patch, 'hack')
+      || Object.hasOwn(patch, 'contestUrl')
+      || Object.hasOwn(patch, 'contest_url');
+    const resolvedHackId = explicitHackId !== undefined
+      ? explicitHackId
+      : link.hackId || (linkFieldsChanged ? '' : existing.hack_id);
     db.prepare(`UPDATE entries
       SET hack=?, project=?, title=?, tagline=?, team=?, progress=?, stage=?, deadline=?, risk=?, tasks=?, contest_name=?, contest_host=?, contest_url=?, contest_deadline=?, contest_prize=?, repo_url=?, demo_url=?, notes=?, hack_id=?, contest_url_key=?, deadline_at=?, contest_deadline_at=?
       WHERE id=?`)
@@ -671,17 +689,17 @@ export const queries = {
         next.repo_url || '',
         next.demo_url || '',
         next.notes || '',
-        (explicitHackId ?? link.hackId) || next.hack_id || '',
+        resolvedHackId || '',
         link.contestUrlKey,
-        normalizeDeadlineAt(next.deadline),
-        normalizeDeadlineAt(next.contest_deadline),
+        next.deadline === existing.deadline ? existing.deadline_at : normalizeDeadlineAt(next.deadline),
+        next.contest_deadline === existing.contest_deadline ? existing.contest_deadline_at : normalizeDeadlineAt(next.contest_deadline),
         id,
       );
     return hydrateEntry(db.prepare('SELECT * FROM entries WHERE id=?').get(id));
   },
   deleteEntry: (id) => {
-    db.prepare('DELETE FROM entries WHERE id=?').run(id);
-    return { id, deleted: true };
+    const info = db.prepare('DELETE FROM entries WHERE id=?').run(id);
+    return { id, deleted: info.changes > 0 };
   },
   toggleTask: (entryId, idx) => {
     const row = db.prepare('SELECT tasks FROM entries WHERE id=?').get(entryId);
@@ -757,7 +775,8 @@ export const queries = {
   addSource: ({ kind = 'luma', url, note = '', label = '', enabled = true }) => {
     const info = db.prepare('INSERT OR IGNORE INTO sources (kind,url,note,label,enabled,url_key) VALUES (?,?,?,?,?,?)')
       .run(kind, url, note, label, enabled ? 1 : 0, canonicalUrlKey(url));
-    return { id: info.lastInsertRowid, kind, url, note, label, enabled, existed: info.changes === 0 };
+    const row = db.prepare('SELECT * FROM sources WHERE url=?').get(url);
+    return { ...row, enabled: !!row.enabled, existed: info.changes === 0 };
   },
   updateSource: (id, patch) => {
     const existing = db.prepare('SELECT * FROM sources WHERE id=?').get(id);
@@ -768,8 +787,8 @@ export const queries = {
     return { ...next, enabled: !!next.enabled };
   },
   deleteSource: (id) => {
-    db.prepare('DELETE FROM sources WHERE id=?').run(id);
-    return { id, deleted: true };
+    const info = db.prepare('DELETE FROM sources WHERE id=?').run(id);
+    return { id, deleted: info.changes > 0 };
   },
 
   allRepos: () => db.prepare('SELECT * FROM repos ORDER BY updated_at DESC, rowid DESC').all().map(hydrateRepo),
@@ -857,7 +876,7 @@ export const queries = {
     return hydrateRepo(db.prepare('SELECT * FROM repos WHERE id=?').get(id));
   },
   deleteRepo: (id) => {
-    db.prepare('DELETE FROM repos WHERE id=?').run(id);
-    return { id, deleted: true };
+    const info = db.prepare('DELETE FROM repos WHERE id=?').run(id);
+    return { id, deleted: info.changes > 0 };
   },
 };

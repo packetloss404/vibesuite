@@ -1,73 +1,99 @@
-# Roadmap
+# Implementation plan
 
-Things on the list, grouped by effort. Not a commitment — a menu.
+This document orders the work in [`backlog.md`](../backlog.md). The backlog is
+the source of truth for scope and completion criteria; this file owns sequence,
+dependencies, validation, and rollout. Shipped work is recorded only in
+[`CHANGELOG.md`](../CHANGELOG.md).
 
-## Tonight (small, low-risk, immediate value)
+Last reconciled: 2026-09-04. Implementation status describes this checkout; production rollout is separate.
 
-1. ~~**`/api/log` retention.**~~ **DONE.** `VH_LOG_RETENTION_DAYS=30` env,
-   `pruneAgentLog()` runs on boot. Null-`created_at` rows (pre-migration
-   seed) are preserved.
+## Current baseline
 
-2. ~~**Toast for failed mutations.**~~ **DONE** in the code-audit pass.
+- Production: Docker Compose on `127.0.0.1:6425`, proxied by Caddy at
+  `https://vibesuite.example.com`.
+- Access: app-native login with an HMAC-signed, HttpOnly, Secure,
+  SameSite=Lax session cookie; `/healthz`, `/login`, and the login submission
+  endpoint are public.
+- Storage: one SQLite database bind-mounted at `/data/vibesuite.db`.
+- Verification: backend/integration tests and a separate real-browser workflow
+  suite cover the review findings, local assets, attention, and recovery.
+- Implemented: local frontend build, verified backup/restore commands, seven
+  review fixes, and the Today attention queue. See CHANGELOG.md.
+- Remaining: authentication lifecycle, host-port restrictions, deployment-local
+  repo mounts, and additional shutdown/transport integration coverage.
 
-3. ~~**Keyboard shortcut for the app switcher.**~~ **DONE.** `g 1/2/3`
-   toggles Vibehack / Both / Vibetrack. Also added `meta/ctrl/alt`
-   guard so browser shortcuts (Cmd-1, Cmd-2 for tab switching) keep
-   working.
+## Milestone 1 — production foundations
 
-4. ~~**"Test connection" on each source row.**~~ **DONE.** A `ping`
-   button in the Admin → Sources tab. HEAD with 5s AbortController
-   timeout, reports via toast. For luma slugs, resolves to
-   `https://lu.ma/<slug>`.
+Remaining scope: `VS-002`, `VS-003`, and `VS-009`.
+`VS-001` and `VS-004` are implemented and must pass rollout checks.
 
-5. ~~**One-click hide for noisy hosts.**~~ **DONE.** "hide all meetups"
-   button in the Admin sources panel. Matches the luma worker's noise
-   patterns (meetup, happy hour, tinkerers, build club, founders,
-   summit, panel) and hides every contest whose host field matches.
+1. **Capture rollback state.** Take a SQLite-consistent backup and record the
+   currently running image identifier before changing the frontend or auth.
+2. **Validate the implemented build and recovery paths.** Run the clean build,
+   backend tests, browser tests, and a restore drill using `docs/BACKUP.md`.
+3. **Complete authentication (`VS-002`).** Add logout UI, rate limiting, and a
+   session-version or secret-rotation mechanism. Extend the HTTP tests before
+   changing production credentials.
+4. **Constrain the network (`VS-003`).** Apply a firewall allow rule for the
+   Caddy host, then verify that Caddy can reach `127.0.0.1:6425` while an
+   unrelated host cannot.
+5. **Configure repository mounts (`VS-009`).** Move host-specific repo roots
+   into deployment-local configuration.
 
-## By end of week (real features, real work)
+Exit gate:
 
-1. ~~**Real test suite.**~~ **DONE.** `npm test` runs `node --test`
-   on `test/`. Three test files: `lib.test.mjs` (16 tests on
-   `server/lib.mjs`), `db.test.mjs` (10 tests on `server/db.mjs` with
-   a temp-file fixture), `csv.test.mjs` (8 tests on `server/csv.mjs`
-   round-trip + edge cases). 24 tests, 24 passing.
+- clean install, build, test, and audit pass;
+- anonymous browser traffic reaches `/login`, anonymous API traffic gets 401,
+  and authenticated UI/API traffic succeeds;
+- direct network access is limited to Caddy;
+- a backup can be restored into a disposable container and passes
+  `PRAGMA integrity_check`;
+- production becomes healthy after a restart and retains its row counts.
 
-2. ~~**Notifications.**~~ **DONE.** New `notifications` table; rules
-   engine in `server/notifications.mjs` subscribes to the bus and
-   fires `event_new`, `worker_error`, `event_soon` (within 24h of
-   start), `submission_soon` (within 48h of deadline). The bell in
-   the top bar shows them with a per-kind color, an unread count
-   badge, and auto-marks as read on click. Polls every 20s for the
-   badge, and the soon-rules re-check every 30 min.
+## Milestone 2 — integrations
 
-3. **Import a repo's open GitHub issues as todos.** `GET /api/repos/:id/issues?token=…`
-   fetches the repo's open issues via the GitHub API; the Repos page
-   shows a "import issues" button next to the checklist. Closes the
-   "I have 14 things to do and they're in GitHub, not Vibesuite" gap.
-   (Needs real GitHub auth — the URL sketch in the entry is a lie; the
-   real auth would be a `GITHUB_TOKEN` env var + a header on the
-   server-side fetch.)
+Scope: `VS-005` and `VS-006`.
 
-4. **`.ics` calendar feed.** `GET /api/calendar.ics` returns an
-   iCalendar feed of every contest start / end / due and every
-   submission deadline. Trivial to write (one text template), big UX
-   win for "when is the next deadline" — subscribe in any calendar app
-   and it just works.
+1. Implement the iCalendar feed first because it is read-only and has no new
+   credential dependency.
+2. Implement GitHub issue import behind server-side `GITHUB_TOKEN`; never send
+   the token to the browser or accept it in a query string.
+3. Roll each integration independently with contract tests and a feature-level
+   smoke test.
 
-5. ~~**CSV import / export for entries.**~~ **DONE.** RFC 4180
-   round-trip in `server/csv.mjs`. `GET /api/entries/export.csv`
-   downloads a file; `POST /api/entries/import` accepts a CSV body.
-   Sub-list fields (team, tasks) are pipe-separated inside a single
-   cell so the file stays spreadsheet-friendly. Tasks use `[x]` prefix
-   for done. The Submissions page gets `export CSV` and `import CSV`
-   buttons in the actions bar.
+Exit gate:
 
-## To remove (pisses me off)
+- the `.ics` output parses in an independent iCalendar parser and retains
+  stable event UIDs across requests;
+- repeated GitHub imports do not duplicate checklist items;
+- missing credentials, rate limits, and upstream failures produce actionable
+  UI errors without corrupting local state.
 
-**Nothing on this list right now.** Cleared out by earlier passes. If
-something new starts to bug you, drop it here.
+## Milestone 3 — maintainability
 
-## Done
+Scope: `VS-007`, `VS-008`, and `VS-010`.
 
-See [CHANGELOG.md](../CHANGELOG.md) for what's already shipped.
+1. Expand integration coverage around existing route, worker, static-serving,
+   and shutdown behavior.
+2. Establish versioned database migrations before the next destructive schema
+   change; do not retrofit a migration framework during an emergency change.
+3. Add a backward-compatible CSV pipe escape once fixtures define both old and
+   new file behavior.
+
+Exit gate:
+
+- failures in auth, static exposure, worker concurrency, and shutdown are
+  caught by automated tests;
+- a migration can be interrupted without leaving a partially changed schema;
+- legacy and newly exported CSV files both import deterministically.
+
+## Release discipline
+
+For every backlog item:
+
+1. Add or update tests before declaring it complete.
+2. Update the implementation-facing documentation in the same change.
+3. Move the item out of `backlog.md` and summarize it under `Unreleased` in
+   `CHANGELOG.md`.
+4. Deploy with a rollback artifact, run the public auth/health smoke test, and
+   inspect container health and logs.

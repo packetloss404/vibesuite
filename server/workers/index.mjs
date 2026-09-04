@@ -24,23 +24,40 @@ for (const name of Object.keys(workers)) {
 
 /** Wrap a worker's run() so its state, timing, and last error get tracked.
  *  States: 'busy' (running now), 'idle' (last tick OK), 'error' (last tick failed). */
-async function track(name, fn) {
+function track(name, fn) {
   const s = statusMap[name];
-  if (!s) throw new Error('unknown worker: ' + name);
+  if (!s) return Promise.reject(new Error('unknown worker: ' + name));
+  if (s.state === 'busy') return Promise.resolve({ skipped: true, reason: 'already running' });
   s.state = 'busy';
-  try {
-    const r = await fn();
-    s.lastRun = new Date().toISOString();
-    s.lastResult = r;
-    s.lastError = null;
-    s.runs++;
-    s.state = 'idle';
-    return r;
-  } catch (e) {
-    s.lastError = e.message;
-    s.state = 'error';
-    throw e;
-  }
+  const active = Promise.resolve()
+    .then(fn)
+    .then((result) => {
+      s.lastRun = new Date().toISOString();
+      s.lastResult = result;
+      const errors = resultErrors(result);
+      if (errors.length) throw new Error(errors.join('; '));
+      s.lastError = null;
+      s.runs++;
+      s.state = 'idle';
+      return result;
+    }).catch((error) => {
+      s.lastRun = new Date().toISOString();
+      s.lastError = error.message;
+      s.state = 'error';
+      throw error;
+    });
+  s.active = active;
+  active.finally(() => {
+    if (s.active === active) s.active = null;
+  }).catch(() => {});
+  return active;
+}
+
+function resultErrors(result) {
+  if (!result || typeof result !== 'object' || result.skipped) return [];
+  if (result.error) return [String(result.error)];
+  if (Number(result.failures) > 0) return [`${result.failures} source scan(s) failed`];
+  return Object.entries(result).flatMap(([name, value]) => resultErrors(value).map((error) => `${name}: ${error}`));
 }
 
 export function status() {
@@ -69,21 +86,30 @@ export function status() {
 export function startAll() {
   for (const [name, w] of Object.entries(workers)) {
     try {
-      w.start?.();
+      w.start?.(() => track(name, () => w.run()));
     } catch (e) {
       console.error(`[workers] ${name} failed to start:`, e);
       statusMap[name].lastError = e.message;
+      statusMap[name].state = 'error';
     }
   }
+}
+
+export async function stopAll() {
+  await Promise.allSettled(Object.values(workers).map((worker) => worker.stop?.()));
+  await Promise.allSettled(Object.values(statusMap).map((row) => row.active).filter(Boolean));
 }
 
 export async function runOne(name) {
   const agent = publicAgents[name];
   if (agent) {
     const results = {};
+    const errors = [];
     for (const member of agent.members) {
-      results[member] = await track(member, () => workers[member].run());
+      try { results[member] = await track(member, () => workers[member].run()); }
+      catch (e) { errors.push(`${member}: ${e.message}`); }
     }
+    if (errors.length) throw new Error(errors.join('; '));
     return results;
   }
   const w = workers[name];

@@ -1,18 +1,30 @@
 # Environment variables
 
-Every env var Vibesuite reads, in one place. None are required — the
-defaults are sane for a local single-user setup. Set the ones you care
-about in a `.env` (gitignored), your shell, or inline before the npm script.
+Every env var Vibesuite reads, in one place. None are required for a local,
+loopback-only process. Authentication variables become mandatory as a group
+when login is enabled, and the deployed Compose service supplies its own port,
+host, database, and scan-path defaults. Set local overrides in a `.env`
+(gitignored), your shell, or inline before the npm script.
 
 ## Server
 
 | Variable | Default | Description |
 |---|---|---|
-| `PORT` | `9080` | Port the Hono server binds to. Always `127.0.0.1`, never public. |
+| `PORT` | `9080` | Port the Hono server listens on. |
+| `HOST` / `VH_HOST` | `127.0.0.1` | Bind address. Set `HOST=0.0.0.0` only when a trusted reverse proxy or firewall controls access. |
 | `VH_DB_PATH` | `./vibesuite.db` | SQLite file location. The file is gitignored. |
 | `VH_WORKERS` | `on` | Set to `off` to boot the server without starting any scanner workers. |
 | `VH_NO_SEED` | — | Set to `1` to start with an empty database (no demo seed). |
 | `VH_LOG_RETENTION_DAYS` | `30` | On boot, prune `agent_log` rows older than this many days. Set to `0` to keep everything (useful for debugging). Rows with `created_at = NULL` (pre-migration seed) are always preserved. |
+| `VIBESUITE_AUTH_USER` | — | Optional login username. Set together with `VIBESUITE_AUTH_PASSWORD` for proxy/public deployments. `/healthz` remains unauthenticated. |
+| `VIBESUITE_AUTH_PASSWORD` | — | Optional login password. The server refuses to start if only one auth value is set. |
+| `VIBESUITE_SESSION_SECRET` | — | Random 32+ character secret used to sign login sessions. Required when authentication is enabled. |
+| `VIBESUITE_SESSION_TTL_SECONDS` | `43200` | Login session lifetime in seconds; minimum 15 minutes. |
+
+When auth is enabled, the three credential/session values must all be present.
+The password is compared in constant time; it is not stored in SQLite. Session
+tokens are HMAC-signed, are delivered only in an HttpOnly/Secure/SameSite=Lax
+cookie, and become invalid when the username, expiry, or session secret changes.
 
 ## Repos module (from Vibetrack)
 
@@ -51,8 +63,34 @@ table. Today those are `cerebralvalley.ai/hackathons` and `lablab.ai/event`.
 
 ## Notes
 
+- Storage commands use `VH_DB_PATH` for the source and `VH_BACKUP_DIR` for the
+  backup directory when explicit options are omitted. `VH_BACKUP_DIR` defaults
+  to `backups`; use `/data/backups` in Docker. See [BACKUP.md](./BACKUP.md).
+- `PUPPETEER_EXECUTABLE_PATH` selects the browser executable for headless scans
+  and browser regression tests. The production image uses `/usr/bin/chromium`.
+
 - All variables are read **once at process start**. Restart the server
   (`npm start`) after editing them.
 - The scanners all share one `agent_log` table; if you see noisy logs,
   use `VH_WORKERS=off` and trigger scans manually via
   `POST /api/workers/:name/run`.
+
+## Docker Compose deployment
+
+Tracked `compose.yaml` intentionally differs from local defaults:
+
+| Setting | Compose value |
+|---|---|
+| Listener | `127.0.0.1:6425` → container `6425` |
+| `HOST` | `0.0.0.0` inside the container |
+| `VH_DB_PATH` | `/data/vibesuite.db` |
+| `VH_NO_SEED` | `1` |
+| `VIBETRACK_SCAN` | `/repos` |
+
+The deployment-local `.env` must provide `VIBESUITE_AUTH_USER`,
+`VIBESUITE_AUTH_PASSWORD`, and `VIBESUITE_SESSION_SECRET`; keep its permissions
+restricted and never commit it. `./data` must be writable by container UID/GID
+1000. `./repos` is mounted read-only and is only a placeholder until the
+deployment maps the intended host repository roots. Caddy terminates TLS in
+front of this listener, which is why the application can safely issue Secure
+cookies while speaking HTTP on the private hop.

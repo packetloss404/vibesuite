@@ -1,12 +1,46 @@
 # HTTP API
 
 All routes are served from the Hono app in `server/index.mjs`. JSON in, JSON
-out, except where noted. The body cap is 5 MB (Hono `bodyLimit`); oversized
-bodies get a `413 payload too large`.
+out, except where noted. API request bodies are capped at 5 MB (Hono
+`bodyLimit`); oversized bodies get a `413 payload too large`.
+
+## Authentication
+
+Authentication is disabled for local development unless
+`VIBESUITE_AUTH_USER`, `VIBESUITE_AUTH_PASSWORD`, and a 32+ character
+`VIBESUITE_SESSION_SECRET` are configured. When enabled:
+
+- `GET /login` — renders the app-native login form. Public and `no-store`.
+- `POST /auth/login` — accepts URL-encoded `username` and `password`, capped at
+  16 KiB. Success returns 303 to `/` and sets the signed
+  `vibesuite_session` cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and
+  `Path=/`. Invalid credentials return the form with status 401.
+- `POST /auth/logout` — clears the session cookie and returns 303 to `/login`.
+- `/healthz`, `/login`, the login submission endpoint, and `favicon.svg` stay
+  public. Unauthenticated `/api/*` requests return JSON 401. Other
+  unauthenticated requests that accept HTML redirect to `/login`; non-HTML
+  requests return JSON 401.
+
+Sessions are stateless HMAC-signed tokens containing the configured username
+and expiry. Changing the session secret invalidates all existing sessions.
 
 ## Health
 
 - `GET /healthz` → `{ ok: true }`
+
+## Attention
+
+`GET /api/attention` returns `{ generatedAt, items }`. Each item has a stable
+`id`, `kind`, `priority`, `title`, `detail`, `route`, `recordId`, and `action`;
+deadlines include `dueAt`, and administrative items include `tab`.
+
+Kinds are `overdue`, `deadline` (next seven days), `blocked`, `missing_links`
+(repository/demo links on Building or Polish submissions), and `scan_error`.
+Submitted entries and disabled sources are excluded. Equal build and contest
+instants share one item. Overdue work sorts first, followed by urgent deadlines,
+blockers and failures, then later deadlines and missing links. When a failed
+source already represents a worker failure, the group is not listed twice.
+The UI polls this authenticated endpoint every 30 seconds and after mutations.
 
 ## Contests (hacks)
 
@@ -86,12 +120,26 @@ notifications (older than 30 days) are pruned on a timer.
 
 ## Workers
 
-- `GET /api/workers/status` — public-agent status. Each agent reports `{ name, label, state, lastRun, lastError, runs, members }`.
+- `GET /api/workers/status` — worker-group status. Each agent reports `{ name, label, state, lastRun, lastError, runs, members }`.
 - `POST /api/workers/:name/run` — manually trigger `luma`, `headless`, `devpost`, `vibe_events`, or `hackathons`. `:name` is the public agent name; `vibe_events` runs luma + headless, `hackathons` runs devpost.
 
 ## Static
 
-Everything else is served from the project root by `serveStatic`. Paths that
-match `(^|/)(.env* | .git | *.db | *.sqlite | *.sqlite3 | *.db-*)` are blocked
-with `403 Forbidden` before they reach `serveStatic`. The block also catches
-`vibesuite.db-wal`, `vibesuite.db-shm`, `vibesuite.db-journal`.
+Static serving uses an allowlist, not a project-root denylist. Only `/`,
+`/index.html`, `/favicon.svg`, and safe paths under `/assets/` are eligible for
+`serveStatic`, rooted exclusively in `dist/`. Versioned assets use immutable
+caching; the HTML shell is revalidated. Source paths, dot segments, backslashes,
+server code, manifests, environment files, Git metadata, and
+SQLite files therefore return 404 to an authenticated client rather than being
+served or merely hidden by filename patterns.
+
+CSV imports accept the exported snake_case contract and retain contest and
+repository metadata. Exports append `deadline_at` and `contest_deadline_at`
+columns to retain precise timestamps; older CSV headers remain accepted.
+Submission reminders evaluate both canonical deadlines, check immediately
+after mutations, and dedupe equal instants. Changing the deadline changes the
+reminder key. Notification links may target `#entries/<id>` directly.
+
+Worker run failures, including nested provider errors and partial source
+failures, return non-2xx `{ ok: false, error }` and set worker status to `error`.
+`runs` counts successful completed results; overlap returns a skipped result.

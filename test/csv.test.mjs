@@ -48,7 +48,7 @@ test('round-trips a small dataset cleanly', () => {
 test('header is the canonical column order', () => {
   const csv = entriesToCsv([]);
   const firstLine = csv.split('\r\n')[0];
-  assert.equal(firstLine, 'id,title,project,tagline,hack,hack_id,contest_name,contest_host,contest_url,contest_deadline,contest_prize,repo_url,demo_url,stage,progress,deadline,risk,team,tasks,notes');
+  assert.equal(firstLine, 'id,title,project,tagline,hack,hack_id,contest_name,contest_host,contest_url,contest_deadline,contest_prize,repo_url,demo_url,stage,progress,deadline,risk,team,tasks,notes,deadline_at,contest_deadline_at');
 });
 
 test('escapes commas and quotes inside cells', () => {
