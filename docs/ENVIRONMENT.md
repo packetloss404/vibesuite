@@ -94,3 +94,11 @@ restricted and never commit it. `./data` must be writable by container UID/GID
 deployment maps the intended host repository roots. Caddy terminates TLS in
 front of this listener, which is why the application can safely issue Secure
 cookies while speaking HTTP on the private hop.
+
+On the VPS, run Compose from `/srv/vibesuite`. Its `.env` supplies the existing
+authentication values (verified mode `600`); do not replace it with an example
+file. The local `compose.override.yaml` selects the deployed image and release
+build directory while retaining these settings and mounts. A shell variable
+does not override the hardcoded `VH_DB_PATH` in Compose: database recovery must
+set that container environment value in the override. Preserve its image/build
+fields when doing so. See [DEPLOYMENT.md](./DEPLOYMENT.md).
