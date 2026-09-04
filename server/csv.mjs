@@ -18,7 +18,7 @@ const COLUMNS = [
   'id', 'title', 'project', 'tagline', 'hack', 'hack_id',
   'contest_name', 'contest_host', 'contest_url', 'contest_deadline',
   'contest_prize', 'repo_url', 'demo_url', 'stage', 'progress',
-  'deadline', 'risk', 'team', 'tasks', 'notes',
+  'deadline', 'risk', 'team', 'tasks', 'notes', 'deadline_at', 'contest_deadline_at',
 ];
 
 function escapeCell(value) {
@@ -136,6 +136,8 @@ export function csvToEntries(text = '', { defaultStage = 'Idea' } = {}) {
       team,
       tasks,
       notes: obj.notes || '',
+      deadline_at: obj.deadline_at || '',
+      contest_deadline_at: obj.contest_deadline_at || '',
     });
   }
   return { entries, warnings };

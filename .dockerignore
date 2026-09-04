@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+node_modules
+test
+docs
+*.db
+*.db-*
+dist
+data
+repos
+backups
+browser-tests
+test-results
+npm-debug.log*

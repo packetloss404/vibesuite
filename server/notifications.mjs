@@ -20,6 +20,7 @@
 
 import { bus, log } from './bus.mjs';
 import { queries, db } from './db.mjs';
+import { entryDeadlines } from '../shared/deadlines.mjs';
 
 const INTERVAL_MS = 30 * 60_000; // 30 min — re-check "soon" rules this often
 
@@ -35,13 +36,18 @@ function hoursFromNow(iso) {
 function ruleEventNew(row) {
   if (!row || !row.lv || row.lv === 'bad') return;
   const text = String(row.text || '');
-  /* Worker log lines that signal "I just added a new contest". */
-  if (!/\+\d+\s*new\b/i.test(text) && !/^hackathon added/i.test(text)) return;
+  if (!/^scan\.(luma|devpost|headless)\b|^hackathon added/i.test(text)) return;
+  const countMatch = text.match(/\b(\d+)\s+new\b/i);
+  if (!countMatch && !/^hackathon added/i.test(text)) return;
   /* The text usually includes the contest name. Try to extract it for
    * a friendlier title. */
   const m = text.match(/\+\d+\s*new(?:\s+hackathons?)?[:\s—–-]+(.+)$/i)
         || text.match(/^hackathon added[:\s—–-]+(.+)$/i);
-  const title = m ? `New contest: ${m[1].trim()}` : 'New contest tracked';
+  const count = Number(countMatch?.[1] || 0);
+  if (countMatch && count === 0) return;
+  const title = m
+    ? `New contest: ${m[1].trim()}`
+    : count > 1 ? `${count} new contests tracked` : 'New contest tracked';
   queries.appendNotification({
     kind: 'event_new',
     title,
@@ -63,7 +69,6 @@ function ruleWorkerError(row) {
 }
 
 function ruleEventSoon() {
-  const now = Date.now();
   const rows = db.prepare("SELECT id, name, starts_at FROM hacks WHERE hidden = 0 AND starts_at != ''").all();
   for (const h of rows) {
     const h2 = hoursFromNow(h.starts_at);
@@ -74,29 +79,30 @@ function ruleEventSoon() {
       title: `Starts within 24h: ${h.name}`,
       body: `Starts at ${h.starts_at}.`,
       link: '#contests',
-      source_id: `h:${h.id}`,
+      source_id: `h:${h.id}:${h.starts_at}`,
     });
   }
 }
 
 function ruleSubmissionSoon() {
-  const now = Date.now();
-  const rows = db.prepare("SELECT id, title, deadline_at FROM entries WHERE deadline_at != '' AND stage != 'Submitted'").all();
+  const rows = queries.allEntries();
   for (const e of rows) {
-    const h2 = hoursFromNow(e.deadline_at);
+    for (const deadline of entryDeadlines(e)) {
+    const h2 = hoursFromNow(deadline.at);
     if (h2 == null) continue;
     if (h2 < 0 || h2 > 48) continue;
     queries.appendNotification({
       kind: 'submission_soon',
       title: `Deadline in <48h: ${e.title}`,
-      body: `Due at ${e.deadline_at}.`,
-      link: '#entries',
-      source_id: `e:${e.id}`,
+      body: `${deadline.kind} due at ${deadline.at}.`,
+      link: `#entries/${encodeURIComponent(e.id)}`,
+      source_id: `e:${e.id}:${deadline.at}`,
     });
+    }
   }
 }
 
-function checkSoonRules() {
+export function checkSoonRules() {
   try {
     ruleEventSoon();
     ruleSubmissionSoon();

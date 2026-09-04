@@ -4,20 +4,23 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { logger } from 'hono/logger';
 import { bodyLimit } from 'hono/body-limit';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { execFile } from 'node:child_process';
 import { readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { canonicalUrlKey, queries } from './db.mjs';
+import { canonicalUrlKey, db, queries } from './db.mjs';
 import { bus, log } from './bus.mjs';
-import { startAll, runOne, status as workerStatus } from './workers/index.mjs';
+import { startAll, stopAll, runOne, status as workerStatus } from './workers/index.mjs';
 import * as notifications from './notifications.mjs';
 import { entriesToCsv, csvToEntries } from './csv.mjs';
-
-const FETCH_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+import { fetchPublicText, parsePublicHttpUrl } from './url-fetch.mjs';
+import { createSessionToken, credentialsMatch, loginPage, verifySessionToken } from './auth.mjs';
+import { buildAttention } from '../shared/attention.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, '..');
+const STATIC_ROOT = resolve(PROJECT_ROOT, 'dist');
 // Directories to scan for local git repos (comma-separated). Default: parent of vibesuite.
 const SCAN_DIRS = (process.env.VIBETRACK_SCAN || dirname(PROJECT_ROOT))
   .split(',').map((s) => s.trim()).filter(Boolean);
@@ -119,9 +122,77 @@ function duplicateMetadata(duplicates = []) {
   };
 }
 
-const app = new Hono();
+export const app = new Hono();
 
 app.use('*', logger());
+
+const authUsername = String(process.env.VIBESUITE_AUTH_USER || '').trim();
+const authPassword = String(process.env.VIBESUITE_AUTH_PASSWORD || '');
+const authSessionSecret = String(process.env.VIBESUITE_SESSION_SECRET || '');
+const authSessionTtlSeconds = Math.max(900, Number(process.env.VIBESUITE_SESSION_TTL_SECONDS) || 43_200);
+if (Boolean(authUsername) !== Boolean(authPassword)) {
+  throw new Error('VIBESUITE_AUTH_USER and VIBESUITE_AUTH_PASSWORD must be set together');
+}
+if (authUsername && authSessionSecret.length < 32) {
+  throw new Error('VIBESUITE_SESSION_SECRET must be at least 32 characters when authentication is enabled');
+}
+const authEnabled = Boolean(authUsername && authPassword);
+const publicAuthPaths = new Set(['/healthz', '/login', '/auth/login', '/favicon.svg']);
+app.use('*', async (c, next) => {
+  if (!authEnabled || publicAuthPaths.has(c.req.path)) return next();
+  const authenticated = verifySessionToken(getCookie(c, 'vibesuite_session'), {
+    username: authUsername,
+    secret: authSessionSecret,
+  });
+  if (authenticated) return next();
+  if (c.req.path.startsWith('/api/') || !c.req.header('Accept')?.includes('text/html')) {
+    return c.json({ error: 'authentication required' }, 401);
+  }
+  return c.redirect('/login');
+});
+
+function loginHeaders(c) {
+  c.header('Cache-Control', 'no-store');
+  c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  c.header('Referrer-Policy', 'no-referrer');
+  c.header('X-Frame-Options', 'DENY');
+}
+
+app.get('/login', (c) => {
+  if (!authEnabled) return c.redirect('/');
+  loginHeaders(c);
+  return c.html(loginPage());
+});
+
+app.use('/auth/login', bodyLimit({
+  maxSize: 16 * 1024,
+  onError: (c) => c.text('request too large', 413),
+}));
+
+app.post('/auth/login', async (c) => {
+  if (!authEnabled) return c.redirect('/');
+  const body = await c.req.parseBody().catch(() => ({}));
+  const valid = credentialsMatch({
+    username: String(body.username || ''),
+    password: String(body.password || ''),
+  }, { username: authUsername, password: authPassword });
+  loginHeaders(c);
+  if (!valid) return c.html(loginPage({ invalid: true }), 401);
+  const expiresAt = Date.now() + authSessionTtlSeconds * 1000;
+  setCookie(c, 'vibesuite_session', createSessionToken(authUsername, authSessionSecret, expiresAt), {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: authSessionTtlSeconds,
+  });
+  return c.redirect('/', 303);
+});
+
+app.post('/auth/logout', (c) => {
+  deleteCookie(c, 'vibesuite_session', { path: '/', secure: true });
+  return c.redirect('/login', 303);
+});
 
 // Cap request bodies at 5MB (parity with vibetrack's `if (body.length > 5e6) req.destroy()`).
 app.use('/api/*', bodyLimit({
@@ -139,6 +210,10 @@ app.get('/api/log',      (c) => {
   return c.json(queries.recentLog(limit));
 });
 app.get('/api/calendar', (c) => c.json(queries.calendar()));
+app.get('/api/attention', (c) => c.json(buildAttention({
+  entries: queries.allEntries(), repos: queries.allRepos(),
+  sources: queries.allSources(), workers: workerStatus(),
+})));
 
 // SSE stream of agent log events (keeps connection open; pushes new lines)
 app.get('/api/log/stream', (c) => {
@@ -243,11 +318,13 @@ app.post('/api/entries', async (c) => {
     hack: link.hack || body.hack || body.hackId || body.hack_id,
     contestUrl: body.contestUrl ?? body.contest_url ?? '',
   });
+  notifications.checkSoonRules();
   return c.json({ ...entry, ...duplicateMetadata([]) });
 });
 app.patch('/api/entries/:id', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const r = queries.updateEntry(c.req.param('id'), body);
+  if (r) notifications.checkSoonRules();
   return r ? c.json(r) : c.json({ error: 'not found' }, 404);
 });
 app.patch('/api/entries/:id/tasks/:idx', (c) => {
@@ -297,6 +374,7 @@ app.post('/api/entries/import', async (c) => {
     }
   }
   log('ok', `csv import — ${created} new, ${updated} updated, ${failed} failed`);
+  notifications.checkSoonRules();
   return c.json({ created, updated, failed, warnings, ids: createdIds });
 });
 
@@ -306,6 +384,11 @@ app.post('/api/import-url', async (c) => {
   if (!rawUrl) return c.json({ error: 'url required' }, 400);
   let url = rawUrl;
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  try {
+    url = parsePublicHttpUrl(url).toString();
+  } catch (e) {
+    return c.json({ error: e.message }, 400);
+  }
   const initialCanonical = canonicalUrl(url);
   const initialUrlKey = canonicalUrlKey(url);
 
@@ -332,9 +415,9 @@ app.post('/api/import-url', async (c) => {
   }
 
   try {
-    const response = await fetch(url, { headers: { 'User-Agent': FETCH_UA } });
-    const html = await response.text();
-    const finalUrl = response.url || url;
+    const response = await fetchPublicText(url);
+    const html = response.text;
+    const finalUrl = response.url;
     const finalUrlKey = canonicalUrlKey(finalUrl);
     const fetchedMatchedHack = queries.findHackByUrl(finalUrl);
     const duplicates = queries.findActiveDuplicateEntries({
@@ -424,20 +507,29 @@ app.post('/api/workers/:name/run', async (c) => {
   }
 });
 
-// Static serving is rooted at the project dir, which also holds the SQLite datastore
-// and .env files. Deny those before they reach serveStatic (vibetrack 403'd its datastore).
-const BLOCKED_STATIC = /(^|\/)(\.env(\.[^/]*)?|\.git|[^/]*\.(db|sqlite|sqlite3)(-wal|-shm|-journal)?)(\/|$)/i;
+// Serve only the compiled browser shell and assets, never the project directory.
+function isPublicStatic(path) {
+  if (path === '/' || path === '/index.html' || path === '/favicon.svg') return true;
+  if (!path.startsWith('/assets/')) return false;
+  return path.slice('/assets/'.length).split('/').every((segment) => (
+    segment && segment !== '.' && segment !== '..' && /^[a-z0-9._-]+$/i.test(segment)
+  ));
+}
 app.use('/*', async (c, next) => {
   let path = c.req.path;
   try { path = decodeURIComponent(path); } catch {}
-  if (BLOCKED_STATIC.test(path)) return c.text('Forbidden', 403);
+  if (!isPublicStatic(path)) return c.notFound();
+  c.header('Cache-Control', path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
   return next();
 });
 
-app.use('/*', serveStatic({ root: './' }));
-app.get('/', serveStatic({ path: './index.html' }));
+app.use('/*', serveStatic({ root: STATIC_ROOT }));
+app.get('/', serveStatic({ root: STATIC_ROOT, path: 'index.html' }));
 
+export function startServer() {
+if (!existsSync(resolve(STATIC_ROOT, 'index.html'))) throw new Error('Frontend missing: run npm run build before starting the server');
 const port = Number(process.env.PORT || 9080);
+const hostname = process.env.HOST || process.env.VH_HOST || '127.0.0.1';
 
 /* Prune old agent_log rows on boot. Opt-out by setting
  * VH_LOG_RETENTION_DAYS=0 (keeps everything; useful for debugging). */
@@ -449,9 +541,34 @@ try {
   console.warn('[db] log prune skipped:', e.message);
 }
 
-serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, (info) => {
-  console.log(`vibesuite listening on http://127.0.0.1:${info.port}`);
+const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
+  console.log(`vibesuite listening on http://${hostname}:${info.port}`);
   log('ok', `server started on :${info.port}`);
   if (process.env.VH_WORKERS !== 'off') startAll();
   notifications.start();
 });
+
+let stopping = false;
+async function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`[server] ${signal} received, shutting down`);
+  notifications.stop();
+  await stopAll();
+  server.close((error) => {
+    if (error) {
+      console.error('[server] shutdown failed:', error.message);
+      process.exitCode = 1;
+    }
+    try { db.close(); }
+    catch (dbError) { console.error('[db] close failed:', dbError.message); }
+  });
+  server.closeAllConnections?.();
+}
+
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+return server;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) startServer();

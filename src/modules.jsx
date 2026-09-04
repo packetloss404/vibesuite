@@ -1,3 +1,9 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Chip, Bar, Logo, StatStrip, Sec, Modal, Field, ConfirmDialog, AgentLog, safeExternalUrl } from './components.jsx';
+import { useAgents } from './agents.jsx';
+import { entryDeadlines } from '../shared/deadlines.mjs';
+import { subscribeNew, subscribeFocus } from './navigation.mjs';
+import { Attention } from './attention.jsx';
 /* ------------------------------------------------------------------
  * Module views
  * ------------------------------------------------------------------ */
@@ -267,8 +273,7 @@ function Today() {
   const in24h = now - 86400e3;
 
   const dueSoon = entries
-    .filter((e) => e.stage !== 'Submitted' && e.deadline_at)
-    .map((e) => ({ ...e, _ts: new Date(e.deadline_at).getTime() }))
+    .flatMap((e) => entryDeadlines(e).map((d) => ({ ...e, _ts: d.ts, deadline_at: d.at, deadline: d.at, deadlineKind: d.kind })))
     .filter((e) => e._ts > now && e._ts <= in7d)
     .sort((a, b) => a._ts - b._ts)
     .slice(0, 8);
@@ -309,6 +314,8 @@ function Today() {
       </div>
       <div className="page-sub">What's on your plate this week, across both apps.</div>
 
+      <Attention />
+
       <StatStrip stats={[
         { k: 'Open contests', v: String(openContest) },
         { k: 'Active submissions', v: String(activeSubs) },
@@ -326,11 +333,19 @@ function Today() {
             <thead><tr><th>Entry</th><th>Hack</th><th>Due</th><th>Progress</th></tr></thead>
             <tbody>
               {dueSoon.map((e) => (
-                <tr key={e.id} onClick={() => goEntries(e.id)} style={{ cursor: 'pointer' }}>
+                <tr
+                  key={`${e.id}:${e.deadline_at}`}
+                  role="link"
+                  tabIndex={0}
+                  onClick={() => goEntries(e.id)}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goEntries(e.id); } }}
+                  style={{ cursor: 'pointer' }}
+                >
                   <td data-label="Entry" style={{ fontWeight: 500 }}>{e.title}</td>
                   <td data-label="Hack" className="muted mono" style={{ fontSize: 11 }}>{e.contest_name || e.hack || '—'}</td>
                   <td data-label="Due" className="mono" style={{ fontSize: 11 }}>
                     <TimeLabel value={e.deadline} at={e.deadline_at} />
+                    <div className="muted">{e.deadlineKind}</div>
                   </td>
                   <td data-label="Progress"><Bar value={e.progress || 0} /></td>
                 </tr>
@@ -351,7 +366,14 @@ function Today() {
             <thead><tr><th>Event</th><th>Host</th><th>Starts</th><th>Status</th></tr></thead>
             <tbody>
               {startingSoon.map((h) => (
-                <tr key={h.id} onClick={goContests} style={{ cursor: 'pointer' }}>
+                <tr
+                  key={h.id}
+                  role="link"
+                  tabIndex={0}
+                  onClick={goContests}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goContests(); } }}
+                  style={{ cursor: 'pointer' }}
+                >
                   <td data-label="Event" style={{ fontWeight: 500 }}>{h.name}</td>
                   <td data-label="Host" className="muted" style={{ fontSize: 11 }}>{h.host || '—'}</td>
                   <td data-label="Starts" className="mono" style={{ fontSize: 11 }}>
@@ -383,7 +405,14 @@ function Today() {
           <thead><tr><th>Repo</th><th>Branch</th><th>Last commit</th><th>Status</th></tr></thead>
           <tbody>
             {activeRepos.map((r) => (
-              <tr key={r.id} onClick={goRepos} style={{ cursor: 'pointer' }}>
+              <tr
+                key={r.id}
+                role="link"
+                tabIndex={0}
+                onClick={goRepos}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goRepos(); } }}
+                style={{ cursor: 'pointer' }}
+              >
                 <td data-label="Repo" style={{ fontWeight: 500 }}>{r.name}</td>
                 <td data-label="Branch" className="mono" style={{ fontSize: 11 }}>{r.git_info?.branch || '—'}</td>
                 <td data-label="Last commit" className="mono" style={{ fontSize: 11 }}>
@@ -422,7 +451,7 @@ function Contests() {
   const entries = window.ENTRIES || [];
   const nowMs = Date.now();
   const soon = hacks
-    .map((h) => ({ ...h, _ts: deadlineMs(h, ['due_at', 'ends_at'], ['due', 'ends']) }))
+    .map((h) => ({ ...h, _ts: deadlineMs(h, ['starts_at'], ['starts']) }))
     .filter((h) => !isNaN(h._ts) && h._ts > nowMs && h._ts < nowMs + 7 * 86400e3)
     .sort((a, b) => a._ts - b._ts);
   const activeEntries = entries.filter((entry) => entry.stage !== 'Submitted');
@@ -453,7 +482,13 @@ function Contests() {
     if (filters.source !== 'all') next = next.filter((h) => (h.source || 'unknown') === filters.source);
     if (filters.host) next = next.filter((h) => h.host === filters.host);
     if (filters.website) next = next.filter((h) => h.website === filters.website);
-    return next;
+    return next.slice().sort((a, b) => {
+      const aTime = deadlineMs(a, ['starts_at'], ['starts']);
+      const bTime = deadlineMs(b, ['starts_at'], ['starts']);
+      if (isNaN(aTime)) return 1;
+      if (isNaN(bTime)) return -1;
+      return aTime - bTime;
+    });
   }, [filter, hacks, filters]);
 
   const count = (k) => {
@@ -525,7 +560,7 @@ function Contests() {
     } else {
       await window.__vh_mut('/api/sources', { body });
       try {
-        const worker = data.kind === 'devpost' ? 'hackathons' : data.kind === 'headless' ? 'vibe_events' : 'vibe_events';
+        const worker = data.kind === 'devpost' ? 'hackathons' : 'vibe_events';
         await fetch(`/api/workers/${worker}/run`, { method:'POST' });
       } catch {}
       await window.__vh_refresh();
@@ -546,8 +581,7 @@ function Contests() {
       if (type === 'contest') setHackModal({ open: true, data: hackFormState() });
       if (type === 'source') setSourceModal({ open: true, data: sourceFormState() });
     };
-    window.addEventListener('vh:new', onNew);
-    return () => window.removeEventListener('vh:new', onNew);
+    return subscribeNew('contests', onNew);
   }, []);
 
   return (
@@ -574,8 +608,8 @@ function Contests() {
                     <div style={{display:'flex',alignItems:'center',gap:10}}>
                       <Logo name={h.host} />
                       <div>
-                        {h.source_url ? (
-                          <a href={h.source_url} target="_blank" rel="noopener noreferrer"
+                        {safeExternalUrl(h.source_url) ? (
+                          <a href={safeExternalUrl(h.source_url)} target="_blank" rel="noopener noreferrer"
                              style={{fontWeight:500, color:'var(--fg)', textDecoration:'none', borderBottom:'1px dotted var(--border-2)'}}
                              onMouseEnter={(e)=>e.currentTarget.style.color='var(--accent)'}
                              onMouseLeave={(e)=>e.currentTarget.style.color='var(--fg)'}
@@ -600,8 +634,8 @@ function Contests() {
                   <td data-label="Actions" style={{textAlign:'right'}}>
                     {linkedEntryForHack(h, entries)
                       ? <button className="rowbtn" onClick={() => openEntriesRoute(linkedEntryForHack(h, entries))}>view submission</button>
-                      : h.source_url
-                      ? <a href={h.source_url} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>open ↗</a>
+                      : safeExternalUrl(h.source_url)
+                      ? <a href={safeExternalUrl(h.source_url)} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>open ↗</a>
                       : <button className="rowbtn" onClick={() => jumpToList('all')}>view</button>}
                   </td>
                 </tr>
@@ -632,8 +666,8 @@ function Contests() {
                   <td data-label="Actions" style={{textAlign:'right'}}>
                     {linkedEntryForHack(h, entries)
                       ? <button className="rowbtn" onClick={() => openEntriesRoute(linkedEntryForHack(h, entries))}>view submission</button>
-                      : h.source_url
-                      ? <a href={h.source_url} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>open ↗</a>
+                      : safeExternalUrl(h.source_url)
+                      ? <a href={safeExternalUrl(h.source_url)} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>open ↗</a>
                       : <button className="rowbtn" onClick={() => jumpToList('all')}>view</button>}
                   </td>
                 </tr>
@@ -683,7 +717,7 @@ function Contests() {
         >
         <div className="filt">
           {[['all','All'],['open','Open'],['upcoming','Upcoming'],['registered','Registered'],['closed','Closed']].map(([k,l]) => (
-            <button key={k} type="button" className="tab" aria-selected={filter===k} style={{border:0, background:filter===k ? 'var(--bg-3)' : 'transparent', color:filter===k ? 'var(--fg)' : undefined}} onClick={() => setFilter(k)}>
+            <button key={k} type="button" className="tab" aria-pressed={filter===k} style={{border:0, background:filter===k ? 'var(--bg-3)' : 'transparent', color:filter===k ? 'var(--fg)' : undefined}} onClick={() => setFilter(k)}>
               {l} <span className="ct mono">{count(k)}</span>
             </button>
           ))}
@@ -712,8 +746,8 @@ function Contests() {
                   <div style={{display:'flex',alignItems:'center',gap:10}}>
                     <Logo name={h.host} />
                     <div>
-                      {h.source_url ? (
-                        <a href={h.source_url} target="_blank" rel="noopener noreferrer"
+                      {safeExternalUrl(h.source_url) ? (
+                        <a href={safeExternalUrl(h.source_url)} target="_blank" rel="noopener noreferrer"
                            style={{fontWeight:500, color:'var(--fg)', textDecoration:'none', borderBottom:'1px dotted var(--border-2)'}}
                            onMouseEnter={(e)=>e.currentTarget.style.color='var(--accent)'}
                            onMouseLeave={(e)=>e.currentTarget.style.color='var(--fg)'}
@@ -939,7 +973,7 @@ function Contests() {
 function SourcesPanel() {
   const hacks = window.HACKS || [];
   const sources = window.SOURCES || [];
-  const [tab, setTab] = useState('hosts');
+  const [tab, setTab] = useState(() => sessionStorage.getItem('vh:focus-admin') ? 'sources' : 'hosts');
   const [sourceModal, setSourceModal] = useState({ open: false, data: sourceFormState() });
   const [confirmDelete, setConfirmDelete] = useState(null);
 
@@ -966,33 +1000,6 @@ function SourcesPanel() {
 
   const setGroupVisibility = async (field, value, hidden) => {
     await window.__vh_mut('/api/hacks/visibility', { method:'PATCH', body:{ field, value, hidden } });
-  };
-
-  /* "Test connection" for a source row. Luma URLs are bare slugs, so we
-   * try the lu.ma page for those; headless and devpost URLs are real
-   * and we hit them with a 5s HEAD. Reports back through the toast host
-   * so the user doesn't have to read the log just to see "yeah, it
-   * loaded". */
-  const pingSource = async (source) => {
-    const target = source.kind === 'luma'
-      ? `https://lu.ma/${normalizeLumaSourceUrl(source.url)}`
-      : (/^https?:\/\//i.test(source.url) ? source.url : `https://${source.url}`);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    const started = Date.now();
-    window.__vh_toast?.(`ping ${source.label || source.url}…`, 'info');
-    try {
-      const r = await fetch(target, { method: 'HEAD', signal: ctrl.signal, redirect: 'follow' });
-      const ms = Date.now() - started;
-      const tone = r.ok ? 'ok' : 'warn';
-      window.__vh_toast?.(`${r.status} ${r.statusText || ''} in ${ms}ms — ${target}`, tone);
-    } catch (e) {
-      const ms = Date.now() - started;
-      const reason = e.name === 'AbortError' ? 'timeout after 5s' : e.message;
-      window.__vh_toast?.(`ping failed (${reason}, ${ms}ms) — ${target}`, 'bad');
-    } finally {
-      clearTimeout(timer);
-    }
   };
 
   /* One-click hide for hosts that match the luma worker's noise patterns
@@ -1034,8 +1041,7 @@ function SourcesPanel() {
         setSourceModal({ open: true, data: sourceFormState() });
       }
     };
-    window.addEventListener('vh:new', onNew);
-    return () => window.removeEventListener('vh:new', onNew);
+    return subscribeNew('admin', onNew);
   }, []);
 
   return (
@@ -1098,7 +1104,7 @@ function SourcesPanel() {
             <thead><tr><th>Source</th><th>Type</th><th>Events</th><th>Bot status</th><th></th></tr></thead>
             <tbody>
               {sourceRows.map((source) => (
-                <tr key={source.id}>
+                <tr key={source.id} data-admin-id={source.id}>
                   <td data-label="Source">
                     <div style={{fontWeight:600}}>{source.label || source.url}</div>
                     <div className="mono" style={{fontSize:11, color:'var(--fg-3)'}}>{source.url}</div>
@@ -1110,7 +1116,6 @@ function SourcesPanel() {
                     ? <Chip tone={source.consecutive_failures ? 'bad' : 'ok'}>{source.consecutive_failures ? `failing · ${source.consecutive_failures}` : 'scanning'}</Chip>
                     : <Chip tone="warn">ignored</Chip>}</td>
                   <td data-label="Actions" style={{textAlign:'right', whiteSpace:'nowrap'}}>
-                    <button className="copy-btn" onClick={() => pingSource(source)} title="HEAD the source URL with a 5s timeout">ping</button>
                     <button className="rowbtn" onClick={() => setSourceModal({ open: true, data: sourceFormState(source) })}>edit</button>
                     <button className="rowbtn" style={{marginLeft:4}} onClick={() => window.__vh_mut(`/api/sources/${source.id}`, { method:'PATCH', body:{ enabled: !source.enabled } })}>{source.enabled ? 'bots ignore' : 'resume scans'}</button>
                     <button className="rowbtn" style={{marginLeft:4}} onClick={() => setGroupVisibility('source_key', sourceVisibilityKey(source), source.hiddenCount < source.total)}>{source.hiddenCount < source.total ? 'hide events' : 'show events'}</button>
@@ -1186,6 +1191,7 @@ function AgentAdminPanel() {
     try {
       const r = await fetch(`/api/workers/${agent.name}/run`, { method:'POST' });
       const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
       const detail = j.result?.added != null
         ? `+${j.result.added} new`
         : j.result?.skipped
@@ -1213,7 +1219,7 @@ function AgentAdminPanel() {
           <thead><tr><th>Agent</th><th>Members</th><th>Status</th><th>Runs</th><th></th></tr></thead>
           <tbody>
             {agents.map((agent) => (
-              <tr key={agent.name}>
+              <tr key={agent.name} data-admin-id={agent.name}>
                 <td data-label="Agent" style={{fontWeight:600}}>{agent.label || agent.name}</td>
                 <td data-label="Members" className="mono muted">{(agent.members || []).join(' · ')}</td>
                 <td data-label="Status"><Chip tone={agent.state === 'error' ? 'bad' : agent.state === 'busy' ? 'warn' : 'ok'}>{agent.state}</Chip></td>
@@ -1249,11 +1255,20 @@ function AdminLogPanel() {
 }
 
 function AdminPanel() {
-  const [tab, setTab] = useState('sources');
+  const [tab, setTab] = useState(() => sessionStorage.getItem('vh:admin-tab') === 'agents' ? 'agents' : 'sources');
   useEffect(() => {
+    sessionStorage.removeItem('vh:admin-tab');
+    const focused = sessionStorage.getItem('vh:focus-admin');
+    if (focused) {
+      sessionStorage.removeItem('vh:focus-admin');
+      requestAnimationFrame(() => {
+        const row = document.querySelector(`[data-admin-id="${CSS.escape(focused)}"]`);
+        row?.scrollIntoView({ block: 'center' });
+        if (row) { row.classList.add('attention-target'); row.querySelector('button')?.focus({ preventScroll: true }); }
+      });
+    }
     const onNew = (event) => {
       if (event.detail?.type === 'source') {
-        sessionStorage.setItem('vh:new-source', '1');
         setTab('sources');
       }
     };
@@ -1270,7 +1285,7 @@ function AdminPanel() {
         <div className="page-sub">Use this area to control event sources, run scanning agents manually, and monitor ingestion activity.</div>
         <div className="filt" style={{border:'1px solid var(--border)', borderRadius:8, marginBottom:20}}>
           {[['sources','Source rules'],['agents','Agents'],['log','Admin log']].map(([key, label]) => (
-            <button key={key} type="button" className="tab" aria-selected={tab===key} style={{border:0, background:tab===key ? 'var(--bg-3)' : 'transparent', color:tab===key ? 'var(--fg)' : undefined}} onClick={() => setTab(key)}>{label}</button>
+            <button key={key} type="button" className="tab" aria-pressed={tab===key} style={{border:0, background:tab===key ? 'var(--bg-3)' : 'transparent', color:tab===key ? 'var(--fg)' : undefined}} onClick={() => setTab(key)}>{label}</button>
           ))}
         </div>
       </div>
@@ -1287,7 +1302,12 @@ function Entries() {
   const [boardOpen, setBoardOpen] = useState(false);
   const [entryModal, setEntryModal] = useState({ open:false, data: entryFormState(), importing:false, warning:'' });
   const [deleteEntry, setDeleteEntry] = useState(null);
-  const entries = window.ENTRIES || [];
+  const entries = (window.ENTRIES || []).map((entry) => ({
+    ...entry,
+    stage: entry.stage || 'Idea',
+    tasks: Array.isArray(entry.tasks) ? entry.tasks : [],
+    team: Array.isArray(entry.team) ? entry.team : [],
+  }));
   const repos = window.REPOS || [];
   const active = entries.filter((entry) => entry.stage !== 'Submitted');
   const done = entries.filter((entry) => entry.stage === 'Submitted');
@@ -1403,6 +1423,7 @@ function Entries() {
         body: JSON.stringify({ url }),
       });
       const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
       setEntryModal((prev) => ({
         ...prev,
         importing:false,
@@ -1426,19 +1447,22 @@ function Entries() {
   };
 
   useEffect(() => {
-    const focused = sessionStorage.getItem('vh:focus-entry');
-    if (focused) {
-      sessionStorage.removeItem('vh:focus-entry');
+    const stopFocus = subscribeFocus('vh:focus-entry', (focused) => {
       setExpanded(focused);
-    }
+      requestAnimationFrame(() => {
+        const row = document.querySelector(`[data-entry-id="${CSS.escape(focused)}"]`);
+        row?.scrollIntoView({ block: 'center' });
+        row?.querySelector('button')?.focus({ preventScroll: true });
+      });
+    });
     const onNew = (event) => {
       const type = event.detail?.type;
       if (type === 'submission' || type === 'import_url') {
         setEntryModal({ open:true, data: entryFormState(), importing:false, warning:'' });
       }
     };
-    window.addEventListener('vh:new', onNew);
-    return () => window.removeEventListener('vh:new', onNew);
+    const stopNew = subscribeNew('entries', onNew);
+    return () => { stopFocus(); stopNew(); };
   }, []);
 
   return (
@@ -1471,7 +1495,7 @@ function Entries() {
               const linkedRepo = linkedRepoForEntry(entry, repos);
               return (
                 <React.Fragment key={entry.id}>
-                  <tr>
+                  <tr data-entry-id={entry.id}>
                     <td data-label="Project" style={{minWidth:240}}>
                       <div style={{fontWeight:600}}>{entry.title}</div>
                       <div className="muted" style={{fontSize:12, marginTop:2, maxWidth:320, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{entry.tagline || entry.project}</div>
@@ -1533,9 +1557,9 @@ function Entries() {
                               <div><b>Team:</b> {entry.team.join(', ') || '—'}</div>
                             </div>
                             <div style={{marginTop:10, display:'flex', flexWrap:'wrap', gap:6}}>
-                              {entry.contest_url && <a href={entry.contest_url} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>contest ↗</a>}
-                              {entry.repo_url && <a href={entry.repo_url} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>repo ↗</a>}
-                              {entry.demo_url && <a href={entry.demo_url} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>demo ↗</a>}
+                              {safeExternalUrl(entry.contest_url) && <a href={safeExternalUrl(entry.contest_url)} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>contest ↗</a>}
+                              {safeExternalUrl(entry.repo_url) && <a href={safeExternalUrl(entry.repo_url)} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>repo ↗</a>}
+                              {safeExternalUrl(entry.demo_url) && <a href={safeExternalUrl(entry.demo_url)} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>demo ↗</a>}
                             </div>
                             <div style={{marginTop:12, display:'flex', gap:6}}>
                               <button className="rowbtn" onClick={() => setEntryModal({ open:true, data: entryFormState(entry), importing:false, warning:'' })}>edit</button>
@@ -1731,13 +1755,14 @@ function fmtRelTime(ms) {
   const diff = Date.now() - value;
   const abs = Math.abs(diff);
   const mins = Math.round(abs / 60000);
+  const suffix = diff < 0 ? 'from now' : 'ago';
   if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `${mins}m ${suffix}`;
   const hours = Math.round(mins / 60);
-  if (hours < 48) return `${hours}h ago`;
+  if (hours < 48) return `${hours}h ${suffix}`;
   const days = Math.round(hours / 24);
-  if (days < 60) return `${days}d ago`;
-  return `${Math.round(days / 30)}mo ago`;
+  if (days < 60) return `${days}d ${suffix}`;
+  return `${Math.round(days / 30)}mo ${suffix}`;
 }
 
 function repoFormState(repo = null) {
@@ -1769,7 +1794,11 @@ function Repos() {
   const [deleteRepo, setDeleteRepo] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const repos = window.REPOS || [];
+  const repos = (window.REPOS || []).map((repo) => ({
+    ...repo,
+    tags: Array.isArray(repo.tags) ? repo.tags : [],
+    todos: Array.isArray(repo.todos) ? repo.todos : [],
+  }));
   const entries = window.ENTRIES || [];
 
   const filtered = statusFilter === 'all' ? repos : repos.filter((repo) => repo.status === statusFilter);
@@ -1833,21 +1862,19 @@ function Repos() {
     /* Read the vh:focus-repo sessionStorage key the Entries page sets
      * when a user clicks a linked-repo chip. Expand that row, scroll it
      * into view, then clear the key so a reload doesn't re-open it. */
-    const focused = sessionStorage.getItem('vh:focus-repo');
-    if (focused) {
-      sessionStorage.removeItem('vh:focus-repo');
+    const stopFocus = subscribeFocus('vh:focus-repo', (focused) => {
       setExpanded(focused);
       /* Defer to next tick so the row has mounted before we scroll. */
       setTimeout(() => {
         const el = document.querySelector(`[data-repo-id="${focused}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 0);
-    }
+    });
     const onNew = (event) => {
       if (event.detail?.type === 'scan_repos') runScan();
     };
-    window.addEventListener('vh:new', onNew);
-    return () => window.removeEventListener('vh:new', onNew);
+    const stopNew = subscribeNew('repos', onNew);
+    return () => { stopFocus(); stopNew(); };
   }, []);
 
   return (
@@ -1864,9 +1891,9 @@ function Repos() {
         <button className="btn" onClick={runScan} disabled={scanning}>{scanning ? 'scanning…' : 'scan now'}</button>
       </>}>
         <div className="filt">
-          <button type="button" className="tab" aria-selected={statusFilter==='all'} onClick={() => setStatusFilter('all')}>all<span className="ct">{repos.length}</span></button>
+          <button type="button" className="tab" aria-pressed={statusFilter==='all'} onClick={() => setStatusFilter('all')}>all<span className="ct">{repos.length}</span></button>
           {REPO_STATUSES.map((status) => (
-            <button key={status} type="button" className="tab" aria-selected={statusFilter===status} onClick={() => setStatusFilter(status)}>{status}<span className="ct">{counts[status]}</span></button>
+            <button key={status} type="button" className="tab" aria-pressed={statusFilter===status} onClick={() => setStatusFilter(status)}>{status}<span className="ct">{counts[status]}</span></button>
           ))}
         </div>
         <table className="tbl responsive-card">
@@ -1942,7 +1969,7 @@ function Repos() {
                               </div>
                             )}
                             <div style={{marginTop:10, display:'flex', flexWrap:'wrap', gap:6}}>
-                              {repo.url && <a href={repo.url} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>remote ↗</a>}
+                              {safeExternalUrl(repo.url) && <a href={safeExternalUrl(repo.url)} target="_blank" rel="noopener noreferrer" className="rowbtn" style={{textDecoration:'none'}}>remote ↗</a>}
                             </div>
                             <div style={{marginTop:12, display:'flex', gap:6}}>
                               <button className="rowbtn" onClick={() => setRepoModal({ open:true, data: repoFormState(repo) })}>edit</button>
@@ -2007,4 +2034,4 @@ function Repos() {
   );
 }
 
-Object.assign(window, { Contests, SourcesPanel, AgentAdminPanel, AdminLogPanel, AdminPanel, Entries, Repos });
+export { Today, Contests, SourcesPanel, AgentAdminPanel, AdminLogPanel, AdminPanel, Entries, Repos };

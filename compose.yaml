@@ -1,0 +1,38 @@
+services:
+  vibesuite:
+    build:
+      context: .
+    container_name: vibesuite
+    restart: unless-stopped
+    stop_grace_period: 30s
+    init: true
+    ports:
+      - "127.0.0.1:6425:6425"
+    environment:
+      PORT: "6425"
+      HOST: "0.0.0.0"
+      VH_DB_PATH: /data/vibesuite.db
+      VH_NO_SEED: "1"
+      VIBETRACK_SCAN: /repos
+      VIBESUITE_AUTH_USER: "${VIBESUITE_AUTH_USER:-}"
+      VIBESUITE_AUTH_PASSWORD: "${VIBESUITE_AUTH_PASSWORD:-}"
+      VIBESUITE_SESSION_SECRET: "${VIBESUITE_SESSION_SECRET:-}"
+    volumes:
+      - ./data:/data
+      - ./repos:/repos:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    shm_size: 1gb
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:6425/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

@@ -21,7 +21,7 @@ by the scanners.
 | `location` | TEXT | City, "Online", etc. |
 | `attendance_mode` | TEXT | `online` / `hybrid` / `in_person` / `unknown`. |
 | `starts`, `ends`, `due` | TEXT | Freeform human-readable dates (e.g. "May 04 23:59 UTC"). |
-| `starts_at`, `ends_at`, `due_at` | TEXT | ISO 8601 normalized versions, derived by `normalizeDeadlineAt`. |
+| `starts_at`, `ends_at`, `due_at` | TEXT | Canonical ISO 8601 timestamps. Startup backfills only missing values; unchanged date labels preserve existing precision on edits. |
 | `prize` | TEXT | Freeform, e.g. "$25,000". |
 | `tracks` | TEXT | JSON array, e.g. `["Agents","RAG"]`. |
 | `status` | TEXT | `open` / `upcoming` / `closed`. |
@@ -35,6 +35,8 @@ by the scanners.
 | `source_url`, `source_key` | TEXT | The canonical URL and an internal grouping key. |
 | `source_url_key` | TEXT | `canonicalUrlKey(source_url)`; the de-dup key. |
 | `hidden` | INTEGER (0/1) | Set by the Admin "hide events" toggle. |
+| `visibility_override` | INTEGER nullable | Manual hide/show choice. Luma classification cannot replace an explicit 0 or 1. |
+| `classification_text` | TEXT | Complete Luma title/description/type inputs used for repeatable classification. |
 | `created_at` | TEXT | Default `datetime('now')`. |
 
 Indexes: `idx_hacks_source_url_key` (the de-dup key).
@@ -110,8 +112,9 @@ Index: `idx_agent_log_created_at` (DESC).
 User-facing messages produced by the rules engine in
 `server/notifications.mjs`. Each row maps to a UI item in the bell.
 Dedupe is at insert time on `(kind, source_id)`, so the same deadline
-won't re-fire on every server boot. Pruned on a 5-second startup
-delay and then daily by `pruneNotifications({ maxAgeDays: 30 })`.
+won't re-fire on every server boot. Deadline keys include the canonical instant,
+so rescheduling can create a new reminder. Checks and pruning run at startup,
+every 30 minutes, and after submission creation, editing, or import.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -120,7 +123,7 @@ delay and then daily by `pruneNotifications({ maxAgeDays: 30 })`.
 | `title` | TEXT NOT NULL | One-line summary shown in the bell. |
 | `body` | TEXT | Optional longer text. |
 | `link` | TEXT | In-app hash route (`#contests`, `#entries`, `#admin`) or external URL. |
-| `source_id` | TEXT | Dedup key — e.g. `h:h1` for a contest id, `e:e3` for an entry id, `err:42` for a log row. |
+| `source_id` | TEXT | Dedup key: contest/entry ID plus deadline instant for reminders, or log ID for event/error notices. |
 | `created_at` | TEXT (default `datetime('now')`) | |
 | `read_at` | TEXT (default `''`) | ISO timestamp when the user marked it read; empty = unread. |
 
@@ -161,5 +164,10 @@ ensureColumn('hacks', 'my_new_field', "TEXT DEFAULT ''");
 
 Add it to the bottom of the `ensureColumn` block in `server/db.mjs` (after
 the existing entries) and it'll be applied to existing databases on next
-start. No rollback story yet — keep destructive changes (drops, type
-changes) in a separate migration file until we have one.
+start. There is no versioned rollback mechanism yet — keep destructive changes
+(drops, type changes) out of this path until backlog item `VS-008` establishes
+transactional, versioned migrations. See [BACKUP.md](./BACKUP.md) before schema
+changes. Timestamp preservation cannot reconstruct precision already lost in
+an earlier release. Legacy Luma rows without saved classification inputs retain
+their visibility; on the next provider fetch that choice is preserved as an
+override because its original manual/automatic provenance is unknown.

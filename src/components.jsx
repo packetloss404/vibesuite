@@ -1,7 +1,16 @@
 /* ------------------------------------------------------------------
  * Shared primitives
  * ------------------------------------------------------------------ */
-const { useState, useEffect, useRef, useMemo } = React;
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+
+function safeExternalUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
 
 function Chip({ tone='', children, dot=true, className='' }) {
   return (
@@ -12,10 +21,18 @@ function Chip({ tone='', children, dot=true, className='' }) {
   );
 }
 
-function Bar({ value, tone='' }) {
-  const v = Math.max(0, Math.min(100, value));
+function Bar({ value, tone='', label='Progress' }) {
+  const numericValue = Number(value);
+  const v = Number.isFinite(numericValue) ? Math.max(0, Math.min(100, numericValue)) : 0;
   return (
-    <div className={`bar ${tone}`}><span style={{ width: v + '%' }} /></div>
+    <div
+      className={`bar ${tone}`}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow={v}
+    ><span style={{ width: v + '%' }} /></div>
   );
 }
 
@@ -191,7 +208,7 @@ function Modal({ open, onClose, title, sub, width = 560, footer, children }) {
             <div className="vh-modal-ttl" id={title ? titleId : undefined}>{title}</div>
             {sub && <div className="vh-modal-sub" id={subId}>{sub}</div>}
           </div>
-          <button className="copy-btn" onClick={() => onClose?.()}>close</button>
+          <button type="button" className="copy-btn" onClick={() => onClose?.()} aria-label={`Close ${title || 'dialog'}`}>close</button>
         </div>
         <div className="vh-modal-body">{children}</div>
         {footer && <div className="vh-modal-ft">{footer}</div>}
@@ -219,9 +236,9 @@ function ConfirmDialog({ open, onClose, onConfirm, title, body, confirmLabel = '
       width={460}
       footer={(
         <>
-          <button className="copy-btn" onClick={onClose}>cancel</button>
+          <button type="button" className="copy-btn" onClick={onClose}>cancel</button>
           <span style={{ flex: 1 }} />
-          <button className={`rowbtn ${tone}`} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className={`rowbtn ${tone}`} onClick={onConfirm}>{confirmLabel}</button>
         </>
       )}
     >
@@ -282,7 +299,7 @@ function AgentLog() {
   }, [lines]);
 
   return (
-    <div className="log" ref={ref}>
+    <div className="log" ref={ref} role="log" aria-live="polite" aria-relevant="additions">
       {lines.map((l, i) => (
         <div className="l" key={l.id ?? i}>
           <span className="ts">{l.ts}</span>
@@ -294,4 +311,4 @@ function AgentLog() {
   );
 }
 
-Object.assign(window, { Chip, Bar, Logo, StatStrip, Sec, Modal, Field, ConfirmDialog, AgentLog });
+export { Chip, Bar, Logo, StatStrip, Sec, Modal, Field, ConfirmDialog, AgentLog, safeExternalUrl };
