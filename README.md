@@ -15,6 +15,7 @@ submitting" and "where was I in the code".
 
 ## Modules
 
+- **Today / Needs attention** — overdue and upcoming build/contest deadlines, blocked repos, failed scans, and missing submission links, with filters and direct actions
 - **Contests** — tracked hackathons and vibe-coding contests, registration states, filters
 - **Submissions** — your real working system for contest entries (stage, progress, tasks, links)
 - **Repos** — local git repositories discovered by scanning; per-repo status, progress, checklist, notes, tags
@@ -47,10 +48,29 @@ start, `VH_NO_SEED=1 npm start`. Static serving is allowlisted to the app
 shell (`index.html`, `favicon.svg`, and compiled `assets/**` under `dist/`); server source, manifests,
 environment files, and database files are not web-accessible.
 
-The deployed instance runs in Docker on `127.0.0.1:6425` behind Caddy at
-[vibesuite.example.com](https://vibesuite.example.com). Public deployments use
-the built-in login page and signed, secure session cookies. See
-[docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) for the required auth settings.
+## Production
+
+Live at [vibesuite.example.com](https://vibesuite.example.com), behind Caddy and
+Docker on **127.0.0.1:6425**. Release **`r1`** was deployed and verified
+on **2026-09-04**, including the seven review fixes, attention view, local
+frontend assets, and backup/restore commands.
+
+The VPS uses `/srv/vibesuite` with archived releases under `releases/`; it is
+**not a Git checkout**. Its local `compose.override.yaml` selects the release
+image and build context. Pushing to main does not deploy the application.
+Existing authentication settings, database, and repository mounts are retained
+across releases. Login uses signed, secure session cookies.
+
+Validation passed: 50 backend tests, 4 browser workflow tests, production health
+and login checks, all five screens, and a production backup/restore drill with
+matching counts across all six tables. The previous image is retained for
+rollback. Automatic backup scheduling and off-host copying were not enabled.
+
+Use [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for release and rollback steps,
+[docs/BACKUP.md](./docs/BACKUP.md) for recovery, and
+[docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) for configuration. At verification,
+the attention view correctly reported four Luma sources returning 404; source
+repair remains open.
 
 ## Documentation
 
@@ -64,6 +84,7 @@ The detail lives in `docs/`. One topic per file, no duplication.
 | [docs/REPOS.md](./docs/REPOS.md) | The Repos module: scanner config, fields, linking to submissions. |
 | [docs/DATA.md](./docs/DATA.md) | SQLite tables, columns, indexes, and the migration story. |
 | [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | Local-dev loop, conventions, common gotchas, testing. |
+| [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | Verified VPS layout, release procedure, checks, and application rollback. |
 | [docs/BACKUP.md](./docs/BACKUP.md) | Consistent live backups, verification, retention, and safe restore. |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Ordered implementation plan and delivery gates for open work. |
 | [backlog.md](./backlog.md) | Canonical list of open product, security, and maintenance work. |
@@ -72,8 +93,8 @@ The detail lives in `docs/`. One topic per file, no duplication.
 ## What's next
 
 The canonical list is [backlog.md](./backlog.md); the ordered delivery plan
-is [docs/ROADMAP.md](./docs/ROADMAP.md). Local frontend builds and tested
-backup/restore are implemented. Current priorities are the authentication
+is [docs/ROADMAP.md](./docs/ROADMAP.md). Local frontend builds, tested
+backup/restore, and the attention view are deployed. Current priorities are the authentication
 lifecycle and deployment hardening; GitHub issue import and an iCalendar feed
 follow those foundations.
 

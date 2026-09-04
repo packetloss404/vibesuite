@@ -76,6 +76,9 @@ application's additive schema updates may run when it opens the restored file.
 The production image includes the storage command. Write backups under the
 writable `/data` mount, not the read-only application directory:
 
+On the VPS, first `cd /srv/vibesuite` so Compose loads the deployment-local
+release override and existing `.env`.
+
 ```text
 docker compose exec -T vibesuite node scripts/storage.mjs backup --source /data/vibesuite.db --dir /data/backups --keep 7
 docker compose stop vibesuite
@@ -86,3 +89,34 @@ Use a deployment-local Compose override to set `VH_DB_PATH: /data/restored.db`
 before starting the service again. Keep that file and the previous database
 available for rollback. Verify application health and the restored table counts
 before accepting new writes. Copy selected backups off the host separately.
+
+Keep the override's existing release image/build settings when adding the
+database path. Application rollback and database recovery are separate steps;
+see [DEPLOYMENT.md](./DEPLOYMENT.md#rollback).
+
+## Production recovery drill — 2026-09-04
+
+Before deploying `r1`, the live database was backed up with the new image
+and restored to `/data/backups/restore-drill-r1.db`. Integrity and checksum
+checks passed. The restore matched all six snapshot counts:
+
+| Table | Rows at backup time |
+|---|---:|
+| hacks | 340 |
+| entries | 6 |
+| repos | 41 |
+| sources | 12 |
+| agent_log | 6,146 |
+| notifications | 1,743 |
+
+The new server opened and migrated the restored copy successfully. After the
+release switched, live integrity and preservation of submission fields and
+contest/repo/source records were verified. These are historical snapshot
+counts; scanners and retention may change live counts afterward.
+
+The host backup is under `/srv/vibesuite/data/backups/`:
+`vibesuite-2026-09-04T21-43-52-871Z-8b0c9157-6720-4150-9d25-f569de48d9a6.db`,
+with its adjacent `.db.json` manifest. Deployment evidence is stored in
+`/srv/vibesuite/releases/r1/backup-before-deploy.json` and
+`restore-drill.json`. Automatic scheduling and off-host copies were not set up
+by this deployment; the recommended daily policy above is not yet automated.

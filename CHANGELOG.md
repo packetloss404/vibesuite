@@ -4,6 +4,19 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 ## Unreleased
 
+### Documentation
+- Documented the verified VPS release layout, deploy/rollback procedure,
+  production recovery evidence, and outstanding operational follow-ups.
+
+## 2026-09-04 — production release `r1`
+
+Deployed to `127.0.0.1:6425` behind `https://vibesuite.example.com` from
+`/srv/vibesuite/releases/r1`. This consolidates the accumulated changes
+below; some were already live before this release. The release passed 50
+backend tests, 4 browser workflow tests, the production restore drill, public
+login and all five screens. The prior image is retained for rollback. See
+[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+
 ### Added
 - **Today attention queue.** Overdue and upcoming build/contest deadlines,
   blocked repositories, missing build links, and failed sources have filters
@@ -72,7 +85,7 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
   canonical open-work list with stable IDs and acceptance criteria;
   `docs/ROADMAP.md` owns sequence and release gates. README, API,
   architecture, environment, data, repo, and development docs now match the
-  deployed auth, static allowlist, Docker topology, and 37-test suite.
+  deployed auth, static allowlist, Docker topology, and workflow test coverage.
 - **Source health uses `consecutive_failures`.** The bot-status pill in
   Admin → Sources now flips to bad when a source has any consecutive
   failures (not just when `last_error` is non-empty), and the

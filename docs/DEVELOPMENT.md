@@ -135,11 +135,12 @@ Use `npm run db:backup`, `npm run db:restore`, and `npm run db:verify`. See
 
 ## Production container
 
-The tracked `Dockerfile` and `compose.yaml` describe the current production
-shape. Compose binds `127.0.0.1:6425`, stores SQLite under `./data`, mounts
-repositories read-only from `./repos`, runs the container filesystem read-only,
-and exposes `/healthz` as its health check. Caddy terminates TLS separately for
-`vibesuite.example.com`.
+The tracked `Dockerfile` and `compose.yaml` define the container shape.
+Production runs from `/srv/vibesuite` on `127.0.0.1`, with a deployment-local
+`compose.override.yaml` selecting archived release source and image. The VPS
+directory has no Git checkout: pushing main does not deploy it. Use the
+procedure in [DEPLOYMENT.md](./DEPLOYMENT.md), including its backup and rollback
+steps, for each release.
 
 Before starting Compose, create a deployment-local `.env` containing all three
 auth values documented in [ENVIRONMENT.md](./ENVIRONMENT.md). Do not commit it.
@@ -147,15 +148,10 @@ The repository mount in tracked Compose is a safe placeholder; point it at the
 intended host repo roots through deployment-local configuration before relying
 on repo scans.
 
-Minimum verification after a deployment:
-
-1. `docker compose ps` reports `running` and `healthy`.
-2. Public `/healthz` returns 200 and `/login` renders a form.
-3. Anonymous `/` redirects to `/login`; anonymous `/api/hacks` returns 401.
-4. A valid login returns 303 plus a Secure, HttpOnly session cookie; the cookie
-   can access `/` and `/api/hacks`.
-5. A protected source path such as `/server/index.mjs` returns 404 after login.
-6. Container logs contain no startup, shutdown, or request-handler errors.
+Release verification covers container health, public authentication, all five
+screens, local frontend assets, protected source paths, and record preservation.
+The 2026-09-04 application release passed 50 backend and 4 browser workflow
+tests plus the production checks recorded in the deployment runbook.
 
 Deployment is not a substitute for version control: reconcile and commit the
 working tree separately, and record user-visible changes in `CHANGELOG.md`.

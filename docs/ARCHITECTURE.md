@@ -123,6 +123,13 @@ root filesystem, a writable `/data` bind mount, read-only `/repos`, and a 30s
 shutdown grace period. It binds `127.0.0.1:6425`; a separate Caddy server
 terminates TLS and proxies `https://vibesuite.example.com` to that address.
 
+The VPS deployment root is `/srv/vibesuite`, a copied directory rather than a
+Git checkout. Source archives live under `releases/<release>/`; the local
+`compose.override.yaml` selects the release image and its build context.
+Relative data/repo mounts and `.env` still resolve from the deployment root.
+The verified 2026-09-04 release is `r1`. See [DEPLOYMENT.md](./DEPLOYMENT.md)
+for the exact paths, release process, and rollback image.
+
 The SQLite database is the only persistent application state. WAL mode means a
 filesystem copy of only `vibesuite.db` is not a guaranteed consistent backup;
 use the tested storage commands in [BACKUP.md](./BACKUP.md). Restricting host port 6425 to
