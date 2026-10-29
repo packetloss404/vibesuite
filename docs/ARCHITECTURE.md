@@ -127,8 +127,9 @@ The VPS deployment root is `/srv/vibesuite`, a copied directory rather than a
 Git checkout. Source archives live under `releases/<release>/`; the local
 `compose.override.yaml` selects the release image and its build context.
 Relative data/repo mounts and `.env` still resolve from the deployment root.
-The verified 2026-09-04 release is `r1`. See [DEPLOYMENT.md](./DEPLOYMENT.md)
-for the exact paths, release process, and rollback image.
+The verified 2026-10-28 release is `r2`. See
+[DEPLOYMENT.md](./DEPLOYMENT.md) for the exact paths, release process, and
+rollback image.
 
 The SQLite database is the only persistent application state. WAL mode means a
 filesystem copy of only `vibesuite.db` is not a guaranteed consistent backup;

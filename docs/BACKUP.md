@@ -94,6 +94,29 @@ Keep the override's existing release image/build settings when adding the
 database path. Application rollback and database recovery are separate steps;
 see [DEPLOYMENT.md](./DEPLOYMENT.md#rollback).
 
+## Production recovery drill — 2026-10-28
+
+Before deploying `r2`, the live database was backed up with the new
+image to
+`/data/backups/vibesuite-2026-10-29T00-03-31-541Z-f8be7c08-a7e0-468f-8747-afad9b2cdc64.db`
+and restored to `/data/backups/restore-drill-r2.db`. Integrity and
+checksum checks passed, and the restore matched all six snapshot counts:
+
+| Table | Rows at backup time |
+|---|---:|
+| hacks | 569 |
+| entries | 6 |
+| repos | 41 |
+| sources | 12 |
+| agent_log | 45,761 |
+| notifications | 8,982 |
+
+Evidence is stored in `/srv/vibesuite/releases/r2/` as
+`backup-before-deploy.json` and `restore-drill.json`. The new server opened the
+live database, ran retained-column migrations, and pruned `agent_log` to 22,005
+rows under the configured 30-day policy. Automatic scheduling and off-host
+copies remain disabled.
+
 ## Production recovery drill — 2026-09-04
 
 Before deploying `r1`, the live database was backed up with the new image

@@ -5,8 +5,8 @@ the source of truth for scope and completion criteria; this file owns sequence,
 dependencies, validation, and rollout. Shipped work is recorded only in
 [`CHANGELOG.md`](../CHANGELOG.md).
 
-Last reconciled: 2026-09-04 after deployment of `r1`. Production details
-and verification evidence are in [DEPLOYMENT.md](./DEPLOYMENT.md).
+Last reconciled: 2026-10-28 after deployment of `r2`. Production
+details and verification evidence are in [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Current baseline
 
@@ -18,8 +18,9 @@ and verification evidence are in [DEPLOYMENT.md](./DEPLOYMENT.md).
 - Storage: one SQLite database bind-mounted at `/data/vibesuite.db`.
 - Verification: backend/integration tests and a separate real-browser workflow
   suite cover the review findings, local assets, attention, and recovery.
-- Deployed and verified: local frontend build, backup/restore commands, seven
-  review fixes, and the Today attention queue. See CHANGELOG.md.
+- Deployed and verified: local frontend build, backup/restore commands, the
+  Today attention queue, the end-to-end audit fixes, and expanded browser
+  coverage (55 backend, 12 browser tests). See CHANGELOG.md.
 - Remaining: authentication lifecycle, host-port restrictions, deployment-local
   repo mounts, and additional shutdown/transport integration coverage.
 

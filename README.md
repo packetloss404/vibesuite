@@ -52,9 +52,10 @@ environment files, and database files are not web-accessible.
 ## Production
 
 Live at [vibesuite.example.com](https://vibesuite.example.com), behind Caddy and
-Docker on **127.0.0.1:6425**. Release **`r1`** was deployed and verified
-on **2026-09-04**, including the seven review fixes, attention view, local
-frontend assets, and backup/restore commands.
+Docker on **127.0.0.1:6425**. Release **`r2`** was deployed and
+verified on **2026-10-28**, including the end-to-end audit fixes, expanded
+browser coverage, attention view, local frontend assets, and backup/restore
+checks. The previous release, `r1`, remains available for rollback.
 
 The VPS uses `/srv/vibesuite` with archived releases under `releases/`; it is
 **not a Git checkout**. Its local `compose.override.yaml` selects the release
@@ -62,16 +63,19 @@ image and build context. Pushing to main does not deploy the application.
 Existing authentication settings, database, and repository mounts are retained
 across releases. Login uses signed, secure session cookies.
 
-Validation passed: 50 backend tests, 4 browser workflow tests, production health
-and login checks, all five screens, and a production backup/restore drill with
-matching counts across all six tables. The previous image is retained for
-rollback. Automatic backup scheduling and off-host copying were not enabled.
+Validation passed: 55 backend tests, 12 browser workflow tests, production
+health and login checks, all five screens in authenticated Chromium with no
+remote assets or page errors, authenticated 404s for protected paths, and a
+production backup/restore drill with matching counts across all six tables.
+The previous image is retained for rollback. Automatic backup scheduling and
+off-host copying remain disabled.
 
 Use [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for release and rollback steps,
 [docs/BACKUP.md](./docs/BACKUP.md) for recovery, and
-[docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) for configuration. At verification,
-the attention view correctly reported four Luma sources returning 404; source
-repair remains open.
+[docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) for configuration. At verification
+the attention queue loaded nine items: three overdue deadlines, five scan
+errors (four of them Luma sources returning 404), and one missing-link item.
+Source repair remains open.
 
 ## Documentation
 

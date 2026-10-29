@@ -4,6 +4,16 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 ## Unreleased
 
+## 2026-10-28 — production release `r2`
+
+Deployed to `127.0.0.1:6425` behind `https://vibesuite.example.com` from
+`/srv/vibesuite/releases/r2`. The release passed 55 backend tests and
+12 browser workflow tests, a production backup/restore drill with matching
+counts, public health/login checks, authenticated Chromium passes over all five
+screens with no remote assets or page errors, authenticated 404s for protected
+paths, and a live `PRAGMA integrity_check`. The previous image is retained as
+`vibesuite:rollback-pre-r2`.
+
 ### Fixed
 - **Contest teammates now persist.** The hack UPDATE never wrote the
   `teammates` column and manual creation hardcoded `0`, so the edit form's

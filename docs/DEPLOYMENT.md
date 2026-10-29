@@ -2,7 +2,7 @@
 
 **Owner:** repository/deployment maintainer · **Frequency:** per approved release
 
-**Last updated / last deployment:** 2026-09-04
+**Last updated / last deployment:** 2026-10-28
 
 Use this procedure to publish a tested commit, verify the public application,
 or roll back its image. A Git push alone does not deploy this service.
@@ -17,13 +17,13 @@ or roll back its image. A Git push alone does not deploy this service.
 | SSH on the operator workstation | `ssh vibesuite-host` (configured alias) |
 | Deployment root / Compose project | `/srv/vibesuite` / `vibesuite` |
 | Container | `vibesuite`, non-root, read-only root filesystem |
-| Live revision | `r1` |
-| Release source / image | `/srv/vibesuite/releases/r1` / `vibesuite-release:r1` |
+| Live revision | `r2` |
+| Release source / image | `/srv/vibesuite/releases/r2` / `vibesuite-release:r2` |
 | Configuration | Root `compose.yaml`, `compose.override.yaml`, and private `.env` |
 | Database | Host `data/vibesuite.db` → container `/data/vibesuite.db` |
 | Repository mount | Host `repos/` → container `/repos`, read-only |
 | Backups | Host `data/backups/` → container `/data/backups/` |
-| Previous image | `vibesuite:rollback-pre-r1` |
+| Previous image | `vibesuite:rollback-pre-r2` |
 
 The deployment root is a copied directory, **not a Git checkout**. Archived
 release source is kept separately from live state. The local override currently
@@ -32,9 +32,9 @@ contains:
 ```yaml
 services:
   vibesuite:
-    image: vibesuite-release:r1
+    image: vibesuite-release:r2
     build:
-      context: ./releases/r1
+      context: ./releases/r2
 ```
 
 Compose runs from `/srv/vibesuite`, so the existing `.env`, data, and repo mounts
@@ -178,18 +178,20 @@ running application image.
 
 ## Rollback
 
-For the **2026-09-04 release `r1`**, the retained rollback file selects the
-previous image. Run on the VPS:
+For the **2026-10-28 release `r2`**, the retained rollback file
+selects the previous image. Run on the VPS:
 
 ```bash
 cd /srv/vibesuite
-cp releases/r1/rollback.yaml compose.override.yaml
+cp releases/r2/previous-override.yaml compose.override.yaml
 docker compose up -d --no-build --wait --wait-timeout 90 vibesuite
 ```
 
-For subsequent releases following this runbook, restore that release's saved
-`previous-override.yaml` instead, then run the same Compose command. Retain the
-previous image and source until the replacement is accepted.
+That override selects `vibesuite-release:r1`; the image is also tagged
+`vibesuite:rollback-pre-r2`. For subsequent releases following this
+runbook, restore that release's saved `previous-override.yaml` instead, then run
+the same Compose command. Retain the previous image and source until the
+replacement is accepted.
 
 Application rollback leaves the live database in place. The `r1` schema
 changes are additive. For future incompatible migrations, assess schema
@@ -215,6 +217,25 @@ error details; never include `.env`, credentials, or session cookies.
 
 ## Deployment history and open operations
 
+### 2026-10-28 — release `r2`
+
+Deployed at the user's request from commit
+`r2`. The release passed 55 backend and
+12 browser workflow tests locally, built while the old container kept running,
+and retained `vibesuite:rollback-pre-r2`. The pre-release backup and
+restore drill matched all six table counts; the restored copy reported
+`integrity: ok`. After switching, the container was healthy with zero restarts.
+Public `/healthz` and `/login` returned 200, anonymous `/` redirected to
+`/login`, anonymous API requests returned 401, and authenticated Chromium
+rendered Today, Contests, Submissions, Repos, and Admin with no page errors and
+no remote assets. Authenticated `/.env`, `/server/index.mjs`, `/src/main.jsx`,
+and `/package.json` returned 404; live integrity passed. Contest, submission,
+repo, and source counts were unchanged; the 30-day retention policy pruned old
+`agent_log` rows on boot, as designed. The attention queue loaded nine items:
+three overdue, five scan errors (four Luma 404s), and one missing link.
+
+### 2026-09-04 — release `r1`
+
 On **2026-09-04**, Codex deployed `r1` at the user's request. The container
 was healthy with zero restarts at verification. Public login and all five
 screens passed a Chromium smoke test with external assets blocked and no page
@@ -224,7 +245,7 @@ the restored copy, and live record preservation passed. See
 
 The attention view reported 404 responses for **AI Tinkerers SF**, **AI Tinkerers
 Seattle**, **AI Tinkerers Palo Alto**, and **Build Club**. Those source
-configurations need review. Automatic backup scheduling and off-host copying
-were not enabled. Repository mounts remain the existing `/repos` placeholder;
-host-port restrictions and remaining authentication work are tracked in
-[backlog.md](../backlog.md).
+configurations still needed review at the 2026-10-28 release. Automatic backup
+scheduling and off-host copying were not enabled. Repository mounts remain the
+existing `/repos` placeholder; host-port restrictions and remaining
+authentication work are tracked in [backlog.md](../backlog.md).
