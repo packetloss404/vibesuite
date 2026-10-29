@@ -17,13 +17,13 @@ or roll back its image. A Git push alone does not deploy this service.
 | SSH on the operator workstation | `ssh vibesuite-host` (configured alias) |
 | Deployment root / Compose project | `/srv/vibesuite` / `vibesuite` |
 | Container | `vibesuite`, non-root, read-only root filesystem |
-| Live revision | `r2` |
-| Release source / image | `/srv/vibesuite/releases/r2` / `vibesuite-release:r2` |
+| Live revision | `r3` |
+| Release source / image | `/srv/vibesuite/releases/r3` / `vibesuite-release:r3` |
 | Configuration | Root `compose.yaml`, `compose.override.yaml`, and private `.env` |
 | Database | Host `data/vibesuite.db` → container `/data/vibesuite.db` |
 | Repository mount | Host `repos/` → container `/repos`, read-only |
 | Backups | Host `data/backups/` → container `/data/backups/` |
-| Previous image | `vibesuite:rollback-pre-r2` |
+| Previous image | `vibesuite:rollback-pre-r3` |
 
 The deployment root is a copied directory, **not a Git checkout**. Archived
 release source is kept separately from live state. The local override currently
@@ -32,9 +32,9 @@ contains:
 ```yaml
 services:
   vibesuite:
-    image: vibesuite-release:r2
+    image: vibesuite-release:r3
     build:
-      context: ./releases/r2
+      context: ./releases/r3
 ```
 
 Compose runs from `/srv/vibesuite`, so the existing `.env`, data, and repo mounts
@@ -178,20 +178,20 @@ running application image.
 
 ## Rollback
 
-For the **2026-10-28 release `r2`**, the retained rollback file
-selects the previous image. Run on the VPS:
+For the **2026-10-28 source-repair release `r3`**, the retained
+rollback file selects the previous image. Run on the VPS:
 
 ```bash
 cd /srv/vibesuite
-cp releases/r2/previous-override.yaml compose.override.yaml
+cp releases/r3/previous-override.yaml compose.override.yaml
 docker compose up -d --no-build --wait --wait-timeout 90 vibesuite
 ```
 
-That override selects `vibesuite-release:r1`; the image is also tagged
-`vibesuite:rollback-pre-r2`. For subsequent releases following this
-runbook, restore that release's saved `previous-override.yaml` instead, then run
-the same Compose command. Retain the previous image and source until the
-replacement is accepted.
+That override selects `vibesuite-release:r2`; the image is also
+tagged `vibesuite:rollback-pre-r3`. For subsequent releases following
+this runbook, restore that release's saved `previous-override.yaml` instead,
+then run the same Compose command. Retain the previous image and source until
+the replacement is accepted.
 
 Application rollback leaves the live database in place. The `r1` schema
 changes are additive. For future incompatible migrations, assess schema
@@ -216,6 +216,24 @@ existing support conversation. Include revision, health state, and redacted
 error details; never include `.env`, credentials, or session cookies.
 
 ## Deployment history and open operations
+
+### 2026-10-28 — source repair release `r3`
+
+Deployed from commit `r3` while the
+`r2` container kept running. The pre-release backup and restore drill
+matched all six counts and reported `integrity: ok`; the previous image was
+retained as `vibesuite:rollback-pre-r3`. The release passed 56 backend
+and 12 browser tests. After switching, all six Luma sources were repaired in the
+live database: the three dead per-city AI Tinkerers rows were deleted (Lu.ma
+redirects them to the `aitinkerers` umbrella), Build Club moved to
+`buildercommunityanz`, and `genai-sf` was relabelled Bond AI SF. A manual Luma
+run then completed **six calendars and 120 events with zero failures**, and
+every Luma source reported zero consecutive failures and no error. Attention
+fell from nine items to four: three overdue and one missing link, with no scan
+errors. Public health/login, authenticated five-screen Chromium (no page
+errors, no remote assets), authenticated 404s for protected paths, and live
+integrity all passed. `vibe_events` was busy on its scheduled headless scan at
+verification with no last error.
 
 ### 2026-10-28 — release `r2`
 
@@ -245,7 +263,7 @@ the restored copy, and live record preservation passed. See
 
 The attention view reported 404 responses for **AI Tinkerers SF**, **AI Tinkerers
 Seattle**, **AI Tinkerers Palo Alto**, and **Build Club**. Those source
-configurations still needed review at the 2026-10-28 release. Automatic backup
-scheduling and off-host copying were not enabled. Repository mounts remain the
-existing `/repos` placeholder; host-port restrictions and remaining
-authentication work are tracked in [backlog.md](../backlog.md).
+configurations were repaired in the 2026-10-28 `r3` release.
+Automatic backup scheduling and off-host copying were not enabled. Repository
+mounts remain the existing `/repos` placeholder; host-port restrictions and
+remaining authentication work are tracked in [backlog.md](../backlog.md).

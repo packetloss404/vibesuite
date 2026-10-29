@@ -5,8 +5,9 @@ the source of truth for scope and completion criteria; this file owns sequence,
 dependencies, validation, and rollout. Shipped work is recorded only in
 [`CHANGELOG.md`](../CHANGELOG.md).
 
-Last reconciled: 2026-10-28 after deployment of `r2`. Production
-details and verification evidence are in [DEPLOYMENT.md](./DEPLOYMENT.md).
+Last reconciled: 2026-10-28 after the `r3` source-repair release.
+Production details and verification evidence are in
+[DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Current baseline
 
@@ -20,7 +21,8 @@ details and verification evidence are in [DEPLOYMENT.md](./DEPLOYMENT.md).
   suite cover the review findings, local assets, attention, and recovery.
 - Deployed and verified: local frontend build, backup/restore commands, the
   Today attention queue, the end-to-end audit fixes, and expanded browser
-  coverage (55 backend, 12 browser tests). See CHANGELOG.md.
+  coverage (56 backend, 12 browser tests), plus the Luma source repair. See
+  CHANGELOG.md.
 - Remaining: authentication lifecycle, host-port restrictions, deployment-local
   repo mounts, and additional shutdown/transport integration coverage.
 
@@ -29,8 +31,8 @@ details and verification evidence are in [DEPLOYMENT.md](./DEPLOYMENT.md).
 Remaining scope: `VS-002`, `VS-003`, and `VS-009`.
 `VS-001` and `VS-004` passed the 2026-09-04 production rollout checks. Backup
 commands and recovery were verified; automatic scheduling and off-host copying
-remain operational follow-ups. Four Luma sources returned 404 during release
-verification and need source configuration review.
+remain operational follow-ups. The four Luma sources that returned 404 were
+repaired in the 2026-10-28 release.
 
 1. **Capture rollback state.** Take a SQLite-consistent backup and record the
    currently running image identifier before changing the frontend or auth.

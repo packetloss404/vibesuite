@@ -127,7 +127,7 @@ The VPS deployment root is `/srv/vibesuite`, a copied directory rather than a
 Git checkout. Source archives live under `releases/<release>/`; the local
 `compose.override.yaml` selects the release image and its build context.
 Relative data/repo mounts and `.env` still resolve from the deployment root.
-The verified 2026-10-28 release is `r2`. See
+The verified 2026-10-28 source-repair release is `r3`. See
 [DEPLOYMENT.md](./DEPLOYMENT.md) for the exact paths, release process, and
 rollback image.
 

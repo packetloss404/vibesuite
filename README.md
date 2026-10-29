@@ -52,10 +52,11 @@ environment files, and database files are not web-accessible.
 ## Production
 
 Live at [vibesuite.example.com](https://vibesuite.example.com), behind Caddy and
-Docker on **127.0.0.1:6425**. Release **`r2`** was deployed and
-verified on **2026-10-28**, including the end-to-end audit fixes, expanded
-browser coverage, attention view, local frontend assets, and backup/restore
-checks. The previous release, `r1`, remains available for rollback.
+Docker on **127.0.0.1:6425**. Release **`r3`** was deployed and
+verified on **2026-10-28**, including the end-to-end audit fixes, repaired
+Luma sources, expanded browser coverage, attention view, local frontend
+assets, and backup/restore checks. The previous releases, `r2` and
+`r1`, remain available for rollback.
 
 The VPS uses `/srv/vibesuite` with archived releases under `releases/`; it is
 **not a Git checkout**. Its local `compose.override.yaml` selects the release
@@ -63,19 +64,21 @@ image and build context. Pushing to main does not deploy the application.
 Existing authentication settings, database, and repository mounts are retained
 across releases. Login uses signed, secure session cookies.
 
-Validation passed: 55 backend tests, 12 browser workflow tests, production
+Validation passed: 56 backend tests, 12 browser workflow tests, production
 health and login checks, all five screens in authenticated Chromium with no
 remote assets or page errors, authenticated 404s for protected paths, and a
 production backup/restore drill with matching counts across all six tables.
-The previous image is retained for rollback. Automatic backup scheduling and
-off-host copying remain disabled.
+The repaired Luma scanner completed six calendars and 120 events with zero
+failures. The previous image is retained for rollback. Automatic backup
+scheduling and off-host copying remain disabled.
 
 Use [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for release and rollback steps,
 [docs/BACKUP.md](./docs/BACKUP.md) for recovery, and
 [docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) for configuration. At verification
-the attention queue loaded nine items: three overdue deadlines, five scan
-errors (four of them Luma sources returning 404), and one missing-link item.
-Source repair remains open.
+the attention queue loaded four items: three overdue deadlines and one
+missing-link item, with zero scan errors. The four Luma sources that previously
+returned 404 were repaired: the dead per-city AI Tinkerers rows now rely on the
+working `aitinkerers` umbrella, and Build Club moved to `buildercommunityanz`.
 
 ## Documentation
 

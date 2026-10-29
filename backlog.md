@@ -4,10 +4,11 @@ Canonical list of unfinished Vibesuite work. Completed changes belong in
 [`CHANGELOG.md`](./CHANGELOG.md), and delivery order belongs in
 [`docs/ROADMAP.md`](./docs/ROADMAP.md). Do not duplicate completed work here.
 
-Last reconciled: 2026-10-28 after production deployment of `r2`.
-Local build, recovery commands, attention, and the end-to-end audit fixes are
-deployed and verified; see [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for
-release evidence and remaining operational follow-ups.
+Last reconciled: 2026-10-28 after the `r3` source-repair release.
+Local build, recovery commands, attention, the end-to-end audit fixes, and the
+Luma source repair are deployed and verified; see
+[`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for release evidence and remaining
+operational follow-ups.
 
 ## Priority definitions
 

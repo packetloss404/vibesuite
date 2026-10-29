@@ -4,6 +4,17 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 ## Unreleased
 
+## 2026-10-28 — production release `r3` (source repair)
+
+Deployed to `127.0.0.1:6425` behind `https://vibesuite.example.com` from
+`/srv/vibesuite/releases/r3`. Passed 56 backend and 12 browser tests,
+a pre-release backup/restore drill with matching counts, public health/login
+checks, and an authenticated Chromium pass over all five screens with no page
+errors or remote assets. The four dead Luma rows were repaired and the scanner
+then completed six calendars and 120 events with zero failures. Attention fell
+from nine items to four (three overdue, one missing link, zero scan errors).
+The previous image is retained as `vibesuite:rollback-pre-r3`.
+
 ### Fixed
 - **Lu.ma scanner survives partner events without provider ids.** Some
   calendars list off-platform events (for example Partiful) where

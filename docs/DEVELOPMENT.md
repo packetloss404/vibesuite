@@ -153,9 +153,10 @@ on repo scans.
 
 Release verification covers container health, public authentication, all five
 screens, local frontend assets, protected source paths, and record preservation.
-The 2026-10-28 release passed 55 backend and 12 browser workflow tests; the
-2026-09-04 release passed 50 and 4. Both were followed by the production checks
-recorded in the deployment runbook.
+The 2026-10-28 source-repair release passed 56 backend and 12 browser workflow
+tests; the earlier 2026-10-28 release passed 55 and 12, and 2026-09-04 passed
+50 and 4. Each was followed by the production checks recorded in the deployment
+runbook.
 
 Deployment is not a substitute for version control: reconcile and commit the
 working tree separately, and record user-visible changes in `CHANGELOG.md`.
