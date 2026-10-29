@@ -131,6 +131,30 @@ test('Luma repeated scans retain description-based classification and manual vis
   assert.equal(queries.allHacks().find((h) => h.id === manual.id).hidden, false);
 });
 
+test('Luma survives partner events without provider ids and external URLs', async () => {
+  queries.addSource({ kind: 'luma', url: 'external-calendar' });
+  const entries = [
+    { api_id: 'entry-normal', event: { api_id: 'evt-normal', name: 'Normal AI Hackathon', description: 'An online hackathon', start_at: '2030-09-04T10:30:00Z', end_at: '2030-09-05T18:30:00Z', url: 'normal-event' } },
+    { api_id: 'entry-external', event: { name: 'External Buildathon', description: 'An online hackathon', start_at: '2030-09-06T10:30:00Z', end_at: '2030-09-07T18:30:00Z', url: 'https://partiful.com/e/abc' } },
+    { api_id: 'entry-unknown', event: { name: 'Unknown Source Buildathon', description: 'An online hackathon', start_at: '2030-09-08T10:30:00Z', end_at: '2030-09-09T18:30:00Z', url: 'unknown-event' } },
+    { api_id: '', event: { name: 'No Id Hackathon', description: 'An online hackathon', start_at: '2030-09-10T10:30:00Z', end_at: '2030-09-11T18:30:00Z', url: 'no-id' } },
+  ];
+  globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes('/url?')
+    ? { kind: 'calendar', data: { calendar: { api_id: 'cal-external', name: 'External' } } }
+    : { entries }), { headers: { 'content-type': 'application/json' } });
+  const result = await runOne('luma');
+  const hacks = queries.allHacks();
+  assert.equal(result.failures, 0, 'partner metadata must not fail the source');
+  assert.equal(result.skipped, 1, 'an event with no id at either level is skipped');
+  assert.ok(hacks.some((h) => h.name === 'Normal AI Hackathon'));
+  assert.equal(hacks.find((h) => h.name === 'External Buildathon').source_url, 'https://partiful.com/e/abc');
+  assert.ok(hacks.some((h) => h.name === 'Unknown Source Buildathon'));
+  assert.ok(!hacks.some((h) => h.name === 'No Id Hackathon'));
+  const source = queries.allSources().find((row) => row.url === 'external-calendar');
+  assert.equal(source.consecutive_failures, 0);
+  assert.equal(source.last_error, '');
+});
+
 test('worker coordinator rejects nested and counted failures and prevents overlap', async () => {
   const previous = workers.headless;
   try {

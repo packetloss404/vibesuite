@@ -38,7 +38,7 @@ Example: `VIBETRACK_SCAN=/path/to/projects,/path/to/other-projects npm start`
 
 | Variable | Default | Description |
 |---|---|---|
-| `LUMA_CALENDARS` | `genai-collective,genai-sf,oss4ai,theaibuildersdev,ai-tinkerers-sf,ai-tinkerers-seattle,ai-tinkerers-paloalto,build-club,aitinkerers` | Comma-separated fallback list of lu.ma calendar slugs to poll. It is used only while the `sources` table has no `luma` rows; once rows exist they are the complete list, so deleting a source actually stops that scan. |
+| `LUMA_CALENDARS` | `genai-collective,genai-sf,oss4ai,theaibuildersdev,aitinkerers,buildercommunityanz` | Comma-separated fallback list of lu.ma calendar slugs to poll. It is used only while the `sources` table has no `luma` rows; once rows exist they are the complete list, so deleting a source actually stops that scan. The old per-city AI Tinkerers slugs redirect to `aitinkerers`; Build Club's calendar is at `buildercommunityanz`. |
 | `LUMA_INTERVAL_MS` | `1800000` (30 min) | How often the worker fires while the server is running. |
 
 ## Headless scanner (Puppeteer + Chromium)

@@ -239,14 +239,12 @@ const ensureDefaultSourceStmt = db.prepare(`
 
 const defaultSources = [
   ['luma', 'genai-collective', 'default lu.ma watch', 'GenAI Collective'],
-  ['luma', 'genai-sf', 'default lu.ma watch', 'GenAI SF'],
+  ['luma', 'genai-sf', 'default lu.ma watch (calendar renamed to Bond AI)', 'Bond AI SF'],
   ['luma', 'oss4ai', 'default lu.ma watch', 'OSS4AI'],
   ['luma', 'theaibuildersdev', 'default lu.ma watch', 'The AI Builders'],
-  ['luma', 'ai-tinkerers-sf', 'default lu.ma watch', 'AI Tinkerers SF'],
-  ['luma', 'ai-tinkerers-seattle', 'default lu.ma watch', 'AI Tinkerers Seattle'],
-  ['luma', 'ai-tinkerers-paloalto', 'default lu.ma watch', 'AI Tinkerers Palo Alto'],
-  ['luma', 'build-club', 'default lu.ma watch', 'Build Club'],
-  ['luma', 'aitinkerers', 'default lu.ma watch', 'AI Tinkerers'],
+  /* Lu.ma redirects the old per-city AI Tinkerers slugs to this umbrella. */
+  ['luma', 'aitinkerers', 'default lu.ma watch; city slugs redirect here', 'AI Tinkerers'],
+  ['luma', 'buildercommunityanz', 'default lu.ma watch (Build Club)', 'Build Club'],
   ['headless', 'https://cerebralvalley.ai/hackathons', 'default website watch', 'Cerebral Valley'],
   ['headless', 'https://lablab.ai/event', 'default website watch', 'lablab.ai'],
   ['devpost', 'https://devpost.com/hackathons', 'default website watch', 'Devpost AI'],

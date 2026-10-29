@@ -4,6 +4,25 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 ## Unreleased
 
+### Fixed
+- **Lu.ma scanner survives partner events without provider ids.** Some
+  calendars list off-platform events (for example Partiful) where
+  `event.api_id` is absent; the worker called `.replace` on it and failed the
+  whole calendar. It now falls back to the calendar entry's stable `api_id`,
+  preserves absolute event URLs instead of prefixing `lu.ma/`, skips events
+  with no id at either level, and catches per-event errors so one malformed row
+  cannot fail a source.
+- **Dead Lu.ma sources replaced.** The per-city AI Tinkerers slugs are gone;
+  Lu.ma redirects them to the working `aitinkerers` umbrella, so the duplicate
+  rows were removed from the defaults. Build Club's calendar moved from
+  `build-club` to `buildercommunityanz`. `genai-sf` is labelled Bond AI SF
+  because that calendar was renamed.
+
+### Testing
+- Added a backend regression for Lu.ma partner events with no `event.api_id`,
+  an entry-level fallback id, an absolute external URL, and an unidentifiable
+  event (56 backend tests total).
+
 ## 2026-10-28 — production release `r2`
 
 Deployed to `127.0.0.1:6425` behind `https://vibesuite.example.com` from

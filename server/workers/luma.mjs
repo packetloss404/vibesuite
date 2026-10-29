@@ -19,11 +19,9 @@ const DEFAULT_SLUGS = [
   'genai-sf',
   'oss4ai',
   'theaibuildersdev',
-  'ai-tinkerers-sf',
-  'ai-tinkerers-seattle',
-  'ai-tinkerers-paloalto',
-  'build-club',
+  /* Lu.ma redirects the old per-city AI Tinkerers slugs to this umbrella. */
   'aitinkerers',
+  'buildercommunityanz',
 ];
 
 const ENV_SLUGS = (process.env.LUMA_CALENDARS || DEFAULT_SLUGS.join(','))
@@ -184,7 +182,8 @@ export function reclassifyStoredLumaEvents() {
 
 async function resolveSlug(slug) {
   // Accept either plain slug ("genai-collective") or full URL ("https://lu.ma/genai-collective")
-  const clean = slug.replace(/^https?:\/\/lu\.ma\//, '').replace(/^\/+|\/+$/g, '').split('?')[0];
+  const clean = String(slug || '').trim().replace(/^https?:\/\/lu\.ma\//, '').replace(/^\/+|\/+$/g, '').split('?')[0];
+  if (!clean) throw new Error('empty calendar slug');
   const r = await fetch(`https://api.lu.ma/url?url=${encodeURIComponent(clean)}`, {
     headers: { 'User-Agent': UA, 'Accept': 'application/json' },
   });
@@ -204,12 +203,17 @@ async function listCalendarEvents(apiId, limit = 50) {
   const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
   if (!r.ok) throw new Error(`get-items HTTP ${r.status}`);
   const j = await r.json();
-  return j.entries || [];
+  return Array.isArray(j.entries) ? j.entries : [];
 }
 
-function insertEvent({ ev, calendarSlug, host }) {
-  const id = 'luma_' + ev.api_id.replace(/^evt-/, '');
-  const code = 'LUMA-' + ev.api_id.slice(-6).toUpperCase();
+function insertEvent({ ev, calendarSlug, host, entryApiId = '' }) {
+  /* Partner events hosted off Lu.ma (e.g. Partiful) can omit `event.api_id`,
+   * but the calendar entry still carries a stable id. Fall back to it rather
+   * than crashing the whole calendar. */
+  const apiId = String(ev.api_id || entryApiId || '').trim();
+  if (!apiId) return { inserted: false, isHackish: false, skipped: true };
+  const id = 'luma_' + apiId.replace(/^evt-/, '');
+  const code = 'LUMA-' + apiId.slice(-6).toUpperCase();
   const classification = classifyLumaEvent(ev);
   const existing = db.prepare('SELECT * FROM hacks WHERE id=?').get(id);
   if (!classification.keep && !existing) return { inserted: false, isHackish: false };
@@ -217,7 +221,10 @@ function insertEvent({ ev, calendarSlug, host }) {
     classification.track,
     calendarSlug || '',
   ].filter(Boolean));
-  const url = `https://lu.ma/${ev.url || ev.api_id.replace(/^evt-/, '')}`;
+  const rawUrl = String(ev.url || '').trim();
+  const url = /^https?:\/\//i.test(rawUrl)
+    ? rawUrl
+    : `https://lu.ma/${rawUrl || apiId.replace(/^evt-/, '')}`;
   const urlKey = canonicalUrlKey(url);
   const location = extractLocation(ev);
   const attendanceMode = extractAttendanceMode(ev, location);
@@ -255,7 +262,7 @@ export async function run() {
     return { calendars: 0, total: 0, added: 0 };
   }
   log('info', `scan.luma polling ${slugs.length} calendar(s)`);
-  let total = 0, added = 0, failures = 0;
+  let total = 0, added = 0, failures = 0, skipped = 0;
   for (const slug of slugs) {
     const startedAt = Date.now();
     let sourceSeen = 0, sourceAdded = 0;
@@ -267,7 +274,8 @@ export async function run() {
         const j = await evRes.json();
         const ev = j.data?.event;
         if (ev) {
-          const single = insertEvent({ ev, calendarSlug: resolved.slug, host: 'Lu.ma' });
+          const single = insertEvent({ ev, calendarSlug: resolved.slug, host: 'Lu.ma', entryApiId: ev.api_id });
+          if (single.skipped) skipped++;
           if (single.inserted) {
             added++;
             sourceAdded++;
@@ -283,12 +291,19 @@ export async function run() {
       for (const entry of entries) {
         const ev = entry.event;
         if (!ev) continue;
-        const r = insertEvent({ ev, calendarSlug: resolved.slug, host: resolved.name });
-        if (r.inserted) {
-          added++;
-          sourceAdded++;
+        try {
+          const r = insertEvent({ ev, calendarSlug: resolved.slug, host: resolved.name, entryApiId: entry.api_id });
+          if (r.skipped) skipped++;
+          if (r.inserted) {
+            added++;
+            sourceAdded++;
+          }
+          if (r.isHackish) hackish++;
+        } catch (e) {
+          /* One malformed partner event must not fail the whole calendar. */
+          skipped++;
+          log('warn', `scan.luma ${resolved.slug} skipped one event: ${e.message}`);
         }
-        if (r.isHackish) hackish++;
         total++;
         sourceSeen++;
       }
@@ -302,7 +317,7 @@ export async function run() {
   }
   if (added > 0) log('ok', `scan.luma ${added} new event(s) across ${slugs.length} calendar(s)`);
   else log('info', `scan.luma ${total} events seen, none new`);
-  return { calendars: slugs.length, total, added, updated: 0, failures };
+  return { calendars: slugs.length, total, added, updated: 0, failures, skipped };
 }
 
 const INTERVAL_MS = Number(process.env.LUMA_INTERVAL_MS || 30 * 60_000);
