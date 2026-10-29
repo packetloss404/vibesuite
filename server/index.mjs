@@ -239,7 +239,9 @@ app.get('/api/log/stream', (c) => {
 
 /* Notifications */
 app.get('/api/notifications', (c) => {
-  const includeRead = c.req.query('includeRead') === '1';
+  /* Default to the full history (read + unread), matching the bell and the
+   * documented contract. `?includeRead=0` is the unread-only view. */
+  const includeRead = c.req.query('includeRead') !== '0';
   const limit = Math.max(1, Math.min(200, Number(c.req.query('limit')) || 50));
   return c.json({
     items: queries.allNotifications({ includeRead, limit }),

@@ -140,6 +140,11 @@ function Modal({ open, onClose, title, sub, width = 560, footer, children }) {
     window.requestAnimationFrame(() => {
       const dialog = dialogRef.current;
       if (!dialog) return;
+      /* React's `autoFocus` prop focuses the first field imperatively and does
+       * not render an `autofocus` attribute. Keep that focus instead of
+       * stealing it for the header's "close" button — otherwise the first
+       * keystroke (a space) closes the dialog. */
+      if (dialog.contains(document.activeElement)) return;
       const focusables = getModalFocusable(dialog);
       const target = focusables.find((el) => el.hasAttribute('autofocus')) || focusables[0] || dialog;
       target.focus({ preventScroll: true });

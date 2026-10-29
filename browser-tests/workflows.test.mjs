@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import puppeteer from 'puppeteer';
 import { serve } from '@hono/node-server';
 
@@ -62,6 +63,39 @@ async function clickText(text, selector = 'button') {
 }
 async function expectTitle(title) {
   await page.waitForFunction((title) => document.querySelector('.page-title')?.textContent === title, {}, title);
+}
+async function reload() {
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('.page-title');
+}
+async function clickContaining(text, selector = 'button') {
+  await page.waitForFunction((text, selector) => [...document.querySelectorAll(selector)]
+    .some((el) => el.textContent.includes(text) && el.getClientRects().length), {}, text, selector);
+  await page.evaluate((text, selector) => [...document.querySelectorAll(selector)]
+    .find((el) => el.textContent.includes(text) && el.getClientRects().length).click(), text, selector);
+}
+async function clickInRow(rowText, buttonText) {
+  await page.waitForFunction((rowText, buttonText) => [...document.querySelectorAll('tbody tr')]
+    .some((tr) => tr.innerText.includes(rowText) && [...tr.querySelectorAll('button')]
+      .some((b) => b.textContent.trim() === buttonText)), {}, rowText, buttonText);
+  await page.evaluate((rowText, buttonText) => {
+    const tr = [...document.querySelectorAll('tbody tr')].find((row) => row.innerText.includes(rowText)
+      && [...row.querySelectorAll('button')].some((b) => b.textContent.trim() === buttonText));
+    [...tr.querySelectorAll('button')].find((b) => b.textContent.trim() === buttonText).click();
+  }, rowText, buttonText);
+}
+async function setValue(selector, value) {
+  await page.waitForSelector(selector);
+  await page.click(selector, { clickCount: 3 });
+  await page.keyboard.press('Backspace');
+  await page.type(selector, value);
+}
+async function waitModalGone() {
+  await page.waitForFunction(() => !document.querySelector('.vh-modal'));
+}
+async function g(key) {
+  await page.keyboard.press('g');
+  await page.keyboard.press(key);
 }
 
 test('local production assets render all routes without CDN or browser compilation', async () => {
@@ -151,4 +185,281 @@ test('worker failure is visible in the run feedback and attention, rather than s
     await open();
     await page.waitForFunction(() => document.querySelector('.attention')?.innerText.includes('Simulated scan failure'));
   } finally { workers.devpost = previous; }
+});
+
+test('app switcher and keyboard shortcuts filter, reroute, and persist', async () => {
+  await open('today');
+  await g('c'); await expectTitle('Contests');
+  await g('3'); await expectTitle('Repos');
+  assert.equal(await page.$eval('.app-switcher [aria-pressed=true]', (el) => el.textContent), 'Vibetrack');
+
+  await reload();
+  assert.equal(await page.$eval('.app-switcher [aria-pressed=true]', (el) => el.textContent), 'Vibetrack');
+  const labels = await page.$$eval('.sb-nav .sb-item', (els) => els.map((el) => el.textContent));
+  assert.ok(labels.some((label) => label.includes('Repos')));
+  assert.ok(!labels.some((label) => label.includes('Contests')), 'Vibetrack mode hides Vibehack modules');
+
+  await g('2');
+  assert.equal(await page.$eval('.app-switcher [aria-pressed=true]', (el) => el.textContent), 'Both');
+  await g('t'); await expectTitle('Today');
+  await g('e'); await expectTitle('Submissions');
+
+  /* Shortcuts must never fire while the user is typing in a form control. */
+  await clickText('+ new submission');
+  await page.waitForSelector('.entry-form input[placeholder="Gradient Scout"]');
+  await page.type('.entry-form input[placeholder="Gradient Scout"]', 'g c g t');
+  await expectTitle('Submissions');
+  assert.ok(await page.$('.entry-form'));
+  await clickText('cancel', '.vh-modal button');
+  await waitModalGone();
+});
+
+test('display settings persist theme, accent, and density across reloads', async () => {
+  await open('today');
+  await page.click('button.profile');
+  await page.waitForSelector('#tweaks[data-open="true"]');
+  await page.click('#tweaks [data-tw="theme"] .tw-opt[data-v="dark"]');
+  await page.click('#tweaks [data-tw="accent"] .tw-opt[data-v="amber"]');
+  await page.click('#tweaks [data-tw="density"] .tw-opt[data-v="compact"]');
+  await page.click('#tw-close');
+  const attrs = await page.evaluate(() => ({
+    theme: document.documentElement.getAttribute('data-theme'),
+    accent: document.documentElement.getAttribute('data-accent'),
+    density: document.documentElement.getAttribute('data-density'),
+  }));
+  assert.deepEqual(attrs, { theme: 'dark', accent: 'amber', density: 'compact' });
+  await reload();
+  const persisted = await page.evaluate(() => ({
+    theme: document.documentElement.getAttribute('data-theme'),
+    accent: document.documentElement.getAttribute('data-accent'),
+    density: document.documentElement.getAttribute('data-density'),
+  }));
+  assert.deepEqual(persisted, attrs);
+  await page.evaluate(() => localStorage.removeItem('vh:tweaks'));
+  await reload();
+});
+
+test('notification bell lists read and unread items, marks them read, and deletes', async () => {
+  queries.appendNotification({ kind: 'submission_soon', title: 'Bell item one', body: 'first', link: '#entries', source_id: 'browser-1' });
+  queries.appendNotification({ kind: 'worker_error', title: 'Bell item two', body: 'second', link: '#admin', source_id: 'browser-2' });
+  await open('today');
+  assert.match(await page.$eval('button[aria-label="Notifications"]', (el) => el.textContent), /2/);
+  await page.click('button[aria-label="Notifications"]');
+  await page.waitForSelector('[role="dialog"][aria-label="Notifications"]');
+  await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.innerText.includes('Bell item one'));
+  assert.ok((await page.$eval('[role="dialog"]', (el) => el.innerText)).includes('Bell item two'));
+
+  await clickContaining('Bell item one', '[role="dialog"] button');
+  await expectTitle('Submissions');
+  await page.click('button[aria-label="Notifications"]');
+  await page.waitForSelector('[role="dialog"][aria-label="Notifications"]');
+  await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.innerText.includes('Bell item one'));
+  /* A read item must stay in the bell: the default list is read + unread. */
+  assert.ok((await page.$eval('[role="dialog"]', (el) => el.innerText)).includes('Bell item two'));
+  assert.match(await page.$eval('button[aria-label="Notifications"]', (el) => el.textContent), /1/);
+
+  await clickText('mark all read', '[role="dialog"] button');
+  await page.waitForFunction(() => ![...document.querySelectorAll('[role="dialog"] button')].some((b) => b.textContent.includes('mark all read')));
+  assert.equal(await page.$$eval('[role="dialog"] button[aria-label="Delete notification"]', (els) => els.length), 2);
+  assert.doesNotMatch(await page.$eval('button[aria-label="Notifications"]', (el) => el.textContent), /\d/);
+
+  await page.click('[role="dialog"] button[aria-label="Delete notification"]');
+  await page.waitForFunction(() => document.querySelectorAll('[role="dialog"] button[aria-label="Delete notification"]').length === 1);
+});
+
+test('contest create/edit persists teammates and registration, then deletes', async () => {
+  await open('contests');
+  await clickText('+ new hackathon');
+  await page.waitForSelector('.vh-modal');
+  await page.type('.vh-modal input[placeholder="Hackathon name"]', 'Browser Contest');
+  await page.type('.vh-modal input[type="number"]', '3');
+  await clickText('create event', '.vh-modal button');
+  await waitModalGone();
+  let hack = queries.allHacks().find((h) => h.name === 'Browser Contest');
+  assert.ok(hack);
+  assert.equal(hack.teammates, 3);
+
+  await clickInRow('Browser Contest', 'edit');
+  await page.waitForSelector('.vh-modal');
+  await setValue('.vh-modal input[type="number"]', '5');
+  await clickText('save changes', '.vh-modal button');
+  await waitModalGone();
+  hack = queries.allHacks().find((h) => h.name === 'Browser Contest');
+  assert.equal(hack.teammates, 5, 'the edit form persists teammates');
+
+  await page.select('select[aria-label="Registration status for Browser Contest"]', 'registered');
+  await page.waitForFunction(() => window.HACKS?.find((h) => h.name === 'Browser Contest')?.registration_status === 'registered');
+  assert.equal(queries.allHacks().find((h) => h.name === 'Browser Contest').registered, true);
+
+  await clickInRow('Browser Contest', '×');
+  await page.waitForSelector('.vh-modal');
+  await clickText('delete', '.vh-modal button');
+  await waitModalGone();
+  assert.ok(!queries.allHacks().some((h) => h.name === 'Browser Contest'));
+});
+
+test('submission create, task toggle, duplicate guard, repo link, and CSV work', async () => {
+  queries.scanRepos([{
+    localPath: '/tmp/browser-demo', folder: 'demo', branch: 'main',
+    lastHash: 'abc123', lastTime: Date.now(), lastMsg: 'seed', remote: 'https://github.com/acme/demo',
+  }]);
+  const hack = queries.createHack({ name: 'Duplicate Contest' });
+
+  await open('entries');
+  await clickText('+ new submission');
+  await page.waitForSelector('.entry-form input[placeholder="Gradient Scout"]');
+  await page.type('.entry-form input[placeholder="Gradient Scout"]', 'Browser Entry');
+  await setValue('.entry-form input[placeholder="https://github.com/..."]', 'https://github.com/acme/demo');
+  await page.type('.entry-form textarea[placeholder*="Pick track"]', 'one\ntwo');
+  await page.type('.entry-form input[placeholder="ila, m.lin, d.okon"]', 'ana, bo');
+  await clickText('create submission');
+  await waitModalGone();
+  let entry = queries.allEntries().find((e) => e.title === 'Browser Entry');
+  assert.ok(entry);
+  assert.equal(entry.repo_url, 'https://github.com/acme/demo');
+  assert.deepEqual(entry.team, ['ana', 'bo']);
+  assert.equal(entry.tasks.length, 2);
+
+  await open('entries');
+  await clickContaining('acme/demo', 'button');
+  await expectTitle('Repos');
+  await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('acme/demo')
+    && document.querySelector('.page')?.innerText.includes('Browser Entry'));
+
+  await open('entries');
+  await clickInRow('Browser Entry', 'open · 0/2');
+  await page.waitForSelector('.page input[type="checkbox"]');
+  await page.click('.page input[type="checkbox"]');
+  await page.waitForFunction(() => window.ENTRIES?.find((e) => e.title === 'Browser Entry')?.progress === 50);
+  assert.equal(queries.allEntries().find((e) => e.title === 'Browser Entry').progress, 50);
+
+  /* Duplicate contest link: the composer opens the existing submission. */
+  await clickText('+ new submission');
+  await page.waitForSelector('.entry-form input[placeholder="Gradient Scout"]');
+  await page.type('.entry-form input[placeholder="Gradient Scout"]', 'First linked');
+  await setValue('.entry-form input[placeholder="LFH-044"]', hack.code);
+  await clickText('create submission');
+  await waitModalGone();
+  await clickText('+ new submission');
+  await page.waitForSelector('.entry-form input[placeholder="Gradient Scout"]');
+  await page.type('.entry-form input[placeholder="Gradient Scout"]', 'Second duplicate');
+  await setValue('.entry-form input[placeholder="LFH-044"]', hack.code);
+  await clickText('create submission');
+  await waitModalGone();
+  assert.equal(queries.allEntries().filter((e) => e.hack === hack.code).length, 1);
+  assert.ok(!queries.allEntries().some((e) => e.title === 'Second duplicate'));
+
+  const csvPath = join(temp, 'import.csv');
+  writeFileSync(csvPath, 'title,project,stage,progress,team,tasks\r\nBrowser CSV,browser-csv,Building,10,ana|bo,[x] one|two\r\n');
+  const fileInput = await page.$('input[type="file"]');
+  await fileInput.uploadFile(csvPath);
+  await page.waitForFunction(() => document.getElementById('vh-toasts')?.innerText.includes('CSV import'));
+  const imported = queries.allEntries().find((e) => e.title === 'Browser CSV');
+  assert.ok(imported);
+  assert.deepEqual(imported.team, ['ana', 'bo']);
+  assert.equal(imported.tasks[0].d, true);
+
+  const exportRequest = page.waitForRequest((request) => request.url().includes('/api/entries/export.csv'));
+  await clickText('export CSV');
+  assert.match((await exportRequest).url(), /includeSubmitted=1/);
+});
+
+test('repo scan, tracking fields, checklist, removal, and rescan work', async () => {
+  const repoPath = join(temp, 'browser-repo');
+  mkdirSync(repoPath, { recursive: true });
+  writeFileSync(join(repoPath, 'README.md'), '# browser repo\n');
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repoPath });
+  execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', 'add', '.'], { cwd: repoPath });
+  execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', 'commit', '-q', '-m', 'initial'], { cwd: repoPath });
+
+  await open('repos');
+  await clickText('scan now');
+  await page.waitForFunction((path) => window.REPOS?.some((repo) => repo.local_path === path), {}, repoPath);
+  const repo = queries.allRepos().find((row) => row.local_path === repoPath);
+  assert.ok(repo);
+
+  await clickInRow('browser-repo', 'open · 0/0');
+  await clickText('edit', '.page button');
+  await page.waitForSelector('.vh-modal');
+  await page.select('.vh-modal select', 'blocked');
+  await setValue('.vh-modal input[placeholder="e.g. waiting on review"]', 'blocked in browser');
+  await page.type('.vh-modal textarea[placeholder*="Wire up API"]', 'one\ntwo');
+  await clickText('save repo', '.vh-modal button');
+  await waitModalGone();
+  const saved = queries.allRepos().find((row) => row.id === repo.id);
+  assert.equal(saved.status, 'blocked');
+  assert.equal(saved.status_text, 'blocked in browser');
+  assert.equal(saved.todos.length, 2);
+
+  /* The row stays expanded after saving, so its checklist is already visible. */
+  await page.click('.page input[type="checkbox"]');
+  await page.waitForFunction(() => window.REPOS?.find((repo) => repo.name === 'browser-repo')?.progress === 50);
+
+  await clickInRow('browser-repo', 'remove');
+  await page.waitForSelector('.vh-modal');
+  await clickText('remove', '.vh-modal button');
+  await waitModalGone();
+  assert.ok(!queries.allRepos().some((row) => row.id === repo.id));
+
+  await clickText('scan now');
+  await page.waitForFunction((path) => window.REPOS?.some((repo) => repo.local_path === path), {}, repoPath);
+});
+
+test('admin source rules, hide-meetups, agents, and log tabs work', async () => {
+  queries.createHack({ name: 'Noisy Meetup', host: 'AI Tinkerers SF' });
+  queries.appendLog({ lv: 'info', text: 'browser admin log line' });
+  await open('admin');
+  await expectTitle('Admin');
+
+  await clickText('+ add source');
+  await page.waitForSelector('.vh-modal');
+  await setValue('.vh-modal input[placeholder*="genai-collective"]', 'browser-source');
+  await setValue('.vh-modal input[placeholder="Friendly name"]', 'Browser Source');
+  await clickText('add rule', '.vh-modal button');
+  await waitModalGone();
+  assert.ok(queries.allSources().some((source) => source.url === 'browser-source'));
+
+  await clickInRow('Browser Source', 'bots ignore');
+  await page.waitForFunction(() => window.SOURCES?.find((source) => source.url === 'browser-source')?.enabled === false);
+  assert.equal(queries.allSources().find((source) => source.url === 'browser-source').enabled, false);
+
+  await clickInRow('Browser Source', '×');
+  await page.waitForSelector('.vh-modal');
+  await clickText('delete', '.vh-modal button');
+  await waitModalGone();
+  assert.ok(!queries.allSources().some((source) => source.url === 'browser-source'));
+
+  await clickText('hide all meetups');
+  await page.waitForFunction(() => window.HACKS?.find((hack) => hack.name === 'Noisy Meetup')?.hidden === true);
+  assert.equal(queries.allHacks().find((hack) => hack.name === 'Noisy Meetup').hidden, true);
+
+  await clickText('Agents');
+  await page.waitForSelector('[data-admin-id="hackathons"]');
+  await clickText('Admin log');
+  await page.waitForFunction(() => document.querySelector('.log')?.innerText.includes('browser admin log line'));
+});
+
+test('search, the New menu, and mobile layouts work on every screen', async () => {
+  queries.createHack({ name: 'Searchable Summit', host: 'Search Host' });
+  await open('contests');
+  await page.click('.hd-search');
+  await page.waitForSelector('[role="dialog"][aria-label="Search submissions and contests"]');
+  await page.type('input[aria-label="Search submissions and contests"]', 'Searchable');
+  await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.innerText.includes('Searchable Summit'));
+  await clickContaining('Searchable Summit', '[role="dialog"] button');
+  await expectTitle('Contests');
+
+  await clickText('+ New');
+  await clickText('Import URL', '[role="menuitem"]');
+  await expectTitle('Submissions');
+  await page.waitForSelector('.entry-form');
+  await clickText('cancel', '.vh-modal button');
+  await waitModalGone();
+
+  await page.setViewport({ width: 390, height: 844 });
+  for (const [route, title] of [['today', 'Today'], ['contests', 'Contests'], ['entries', 'Submissions'], ['repos', 'Repos'], ['admin', 'Admin']]) {
+    await open(route); await expectTitle(title);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${route} overflows at 390px`);
+  }
+  await page.setViewport({ width: 1440, height: 1000 });
 });

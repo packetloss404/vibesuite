@@ -146,3 +146,34 @@ test('worker coordinator rejects nested and counted failures and prevents overla
     finish({ added: 1 }); await first;
   } finally { workers.headless = previous; }
 });
+
+test('notification listing defaults to read + unread and honours includeRead=0', async () => {
+  const due = new Date(Date.now() + 3600e3).toISOString();
+  const entry = await jsonRequest('/api/entries', 'POST', { title: 'Notify me', deadline: due });
+  const note = queries.allNotifications().find((n) => n.kind === 'submission_soon');
+  assert.ok(note, 'creating a submission inside 48h fires a reminder');
+  assert.equal(note.link, `#entries/${encodeURIComponent(entry.id)}`);
+  await jsonRequest(`/api/notifications/${note.id}/read`, 'POST');
+  const all = await (await app.request('/api/notifications')).json();
+  assert.ok(all.items.some((n) => n.id === note.id), 'read items stay in the default list');
+  assert.equal(all.unread, 0);
+  const unreadOnly = await (await app.request('/api/notifications?includeRead=0')).json();
+  assert.ok(!unreadOnly.items.some((n) => n.id === note.id), 'includeRead=0 is the unread-only view');
+});
+
+test('contest teammates survive create and edit', async () => {
+  const created = await jsonRequest('/api/hacks', 'POST', { name: 'Team event', teammates: 4 });
+  assert.equal(created.teammates, 4);
+  const edited = await jsonRequest(`/api/hacks/${created.id}`, 'PATCH', { teammates: 6 });
+  assert.equal(edited.teammates, 6);
+});
+
+test('an empty hackId on edit keeps a code-derived contest link', async () => {
+  const hack = queries.createHack({ name: 'Relink target' });
+  const entry = await jsonRequest('/api/entries', 'POST', { title: 'Relink entry', hack: hack.code });
+  assert.equal(entry.hack_id, hack.id);
+  const renamed = await jsonRequest(`/api/entries/${entry.id}`, 'PATCH', { title: 'Relink entry 2', hack: hack.code, hackId: '' });
+  assert.equal(renamed.hack_id, hack.id, 'an empty form field must not unlink a resolvable contest code');
+  const unlinked = await jsonRequest(`/api/entries/${entry.id}`, 'PATCH', { hack: '', hackId: '' });
+  assert.equal(unlinked.hack_id, '', 'clearing the contest code still unlinks the entry');
+});

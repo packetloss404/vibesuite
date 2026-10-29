@@ -80,9 +80,9 @@ The UI polls this authenticated endpoint every 30 seconds and after mutations.
 ## Notifications
 
 - `GET /api/notifications[?includeRead=0&limit=50]` — `{ items, unread }`.
-  Returns the most recent `limit` notifications, oldest first within
-  the page. By default includes both read and unread; pass
-  `?includeRead=0` for just the unread.
+  Returns the most recent `limit` notifications, newest first. By default
+  includes both read and unread; pass `?includeRead=0` for just the unread.
+  `unread` is always the total unread count, not just the page.
 - `POST /api/notifications/:id/read` — marks one notification as read.
   Idempotent — calling twice is a no-op.
 - `POST /api/notifications/read-all` — marks every unread notification

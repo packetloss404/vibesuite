@@ -252,10 +252,15 @@ const defaultSources = [
   ['devpost', 'https://devpost.com/hackathons', 'default website watch', 'Devpost AI'],
 ];
 
-try {
-  for (const source of defaultSources) ensureDefaultSourceStmt.run(...source);
-} catch (e) {
-  console.warn('[db] default source sync skipped:', e.message);
+/* Seed the default source list only when the database is created. Re-running
+ * this on every boot would resurrect a default source the user deleted from
+ * Admin, which made "delete source" look broken after a restart. */
+if (firstRun) {
+  try {
+    for (const source of defaultSources) ensureDefaultSourceStmt.run(...source);
+  } catch (e) {
+    console.warn('[db] default source seed skipped:', e.message);
+  }
 }
 
 if (firstRun && process.env.VH_NO_SEED !== '1') {
@@ -483,6 +488,7 @@ export const queries = {
     registrationUrl = '',
     registrationNotes = '',
     registeredAt = '',
+    teammates = 0,
   }) => {
     const slug = (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
     const id = 'h_' + slug + '_' + Date.now().toString(36);
@@ -490,7 +496,7 @@ export const queries = {
     const code = `CUSTOM-${initials}-${String(Math.floor(Math.random()*900)+100)}`;
     const sourceUrlKey = canonicalUrlKey(sourceUrl || website);
     db.prepare(`INSERT INTO hacks (id,code,name,host,starts,ends,prize,tracks,status,registered,teammates,progress,you,due,source,source_url,website,location,attendance_mode,hidden,source_key,registration_status,registration_url,registration_notes,registered_at,source_url_key,starts_at,ends_at,due_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,0,0,'—',?,'custom',?,?,?,?,?,'manual',?,?,?,?,?,?,?,?)`)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,0,'—',?,'custom',?,?,?,?,?,'manual',?,?,?,?,?,?,?,?)`)
       .run(
         id,
         code,
@@ -502,6 +508,7 @@ export const queries = {
         JSON.stringify(tracks),
         status,
         registered ? 1 : 0,
+        Math.max(0, Number(teammates) || 0),
         due,
         sourceUrl,
         website || domainFromUrl(sourceUrl),
@@ -534,7 +541,7 @@ export const queries = {
       registered_at: patch.registeredAt ?? patch.registered_at ?? existing.registered_at,
     };
     db.prepare(`UPDATE hacks
-      SET name=?, host=?, starts=?, ends=?, prize=?, tracks=?, status=?, registered=?, you=?, due=?, source_url=?, website=?, location=?, attendance_mode=?, hidden=?, registration_status=?, registration_url=?, registration_notes=?, registered_at=?, source_url_key=?, starts_at=?, ends_at=?, due_at=?
+      SET name=?, host=?, starts=?, ends=?, prize=?, tracks=?, status=?, registered=?, teammates=?, you=?, due=?, source_url=?, website=?, location=?, attendance_mode=?, hidden=?, registration_status=?, registration_url=?, registration_notes=?, registered_at=?, source_url_key=?, starts_at=?, ends_at=?, due_at=?
       WHERE id=?`)
       .run(
         next.name,
@@ -545,6 +552,7 @@ export const queries = {
         JSON.stringify(nextTracks),
         next.status || 'upcoming',
         next.registered ? 1 : 0,
+        Math.max(0, Number(next.teammates) || 0),
         next.you || '—',
         next.due || '—',
         next.source_url || '',
@@ -664,7 +672,10 @@ export const queries = {
     const linkFieldsChanged = Object.hasOwn(patch, 'hack')
       || Object.hasOwn(patch, 'contestUrl')
       || Object.hasOwn(patch, 'contest_url');
-    const resolvedHackId = explicitHackId !== undefined
+    /* An empty `hackId` from the edit form means "not supplied", not "unlink":
+     * the form always sends the field, so treating '' as an explicit value
+     * used to wipe a link that the entry's contest code still resolves. */
+    const resolvedHackId = explicitHackId !== undefined && explicitHackId !== null && explicitHackId !== ''
       ? explicitHackId
       : link.hackId || (linkFieldsChanged ? '' : existing.hack_id);
     db.prepare(`UPDATE entries
@@ -725,9 +736,10 @@ export const queries = {
     /* `created_at` is the canonical time. `agent_log` has rows going back
      * to the seed with no `created_at` value; those survive the prune
      * (IS NOT NULL guard) so we never accidentally delete a pre-migration
-     * demo row. */
-    const cutoff = new Date(Date.now() - n * 86400_000).toISOString().slice(0, 19);
-    const info = db.prepare('DELETE FROM agent_log WHERE created_at IS NOT NULL AND created_at < ?').run(cutoff);
+     * demo row. Use SQLite's own datetime math so the comparison matches the
+     * stored `YYYY-MM-DD HH:MM:SS` format exactly (an ISO `T` separator made
+     * every row on the cutoff day compare as older). */
+    const info = db.prepare("DELETE FROM agent_log WHERE created_at IS NOT NULL AND created_at < datetime('now', ?)").run(`-${n} days`);
     return info.changes || 0;
   },
 
@@ -767,8 +779,9 @@ export const queries = {
     return { id: Number(id), deleted: true };
   },
   pruneNotifications: ({ maxAgeDays = 30 } = {}) => {
-    const cutoff = new Date(Date.now() - maxAgeDays * 86400_000).toISOString().slice(0, 19);
-    return db.prepare('DELETE FROM notifications WHERE created_at < ?').run(cutoff).changes || 0;
+    const n = Number(maxAgeDays);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return db.prepare("DELETE FROM notifications WHERE created_at < datetime('now', ?)").run(`-${n} days`).changes || 0;
   },
 
   allSources: () => db.prepare('SELECT * FROM sources ORDER BY enabled DESC, id DESC').all().map((row) => ({ ...row, enabled: !!row.enabled })),

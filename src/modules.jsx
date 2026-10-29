@@ -996,6 +996,9 @@ function SourcesPanel() {
     if (data.id) await window.__vh_mut(`/api/sources/${data.id}`, { method:'PATCH', body });
     else await window.__vh_mut('/api/sources', { body });
     setSourceModal({ open: false, data: sourceFormState() });
+    /* Show the row that was just added/changed instead of leaving the panel on
+     * whichever rule tab (hosts/websites) happened to be open. */
+    setTab('sources');
   };
 
   const setGroupVisibility = async (field, value, hidden) => {

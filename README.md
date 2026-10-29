@@ -43,8 +43,9 @@ npm start        # or: npm run dev   (watch mode)
 
 Open http://127.0.0.1:9080 · health check at `/healthz`.
 
-The first start seeds demo contests, submissions, and repos. For an empty
-start, `VH_NO_SEED=1 npm start`. Static serving is allowlisted to the app
+The first start seeds demo contests and submissions. Repos are never seeded:
+they appear only after a scan, so the Repos screen starts empty on a fresh
+install. For an empty start, `VH_NO_SEED=1 npm start`. Static serving is allowlisted to the app
 shell (`index.html`, `favicon.svg`, and compiled `assets/**` under `dist/`); server source, manifests,
 environment files, and database files are not web-accessible.
 

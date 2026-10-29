@@ -95,9 +95,9 @@ bootstrap globals remain an incremental refactoring opportunity.
 ## Cross-app linking
 
 A submission and the local repo you're building it in are linked by git
-remote: the server normalizes both URLs to a canonical key
-(`server/lib.mjs` + the `gitRemoteKey` helper in `db.mjs`), and the frontend
-calls the same `repoLinkKey` to find the match. The Submissions page
+remote: the server normalizes both URLs with the `gitRemoteKey` helper in
+`server/db.mjs`, and the frontend calls the matching `repoLinkKey` to find
+the match. The Submissions page
 shows a "linked repo" chip on each entry; the Repos page shows a
 "submission" chip per row that has a match.
 

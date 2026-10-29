@@ -2,7 +2,10 @@
 
 Everything lives in a single SQLite file at `VH_DB_PATH` (default
 `./vibesuite.db`, gitignored). On first run the schema is created and demo
-data is seeded unless `VH_NO_SEED=1`.
+contests and submissions are seeded unless `VH_NO_SEED=1`. No repos are
+seeded; the `repos` table fills from a git scan. The default source rows are
+also seeded only on first run, so a deleted default stays deleted after a
+restart.
 
 ## Tables
 
@@ -70,8 +73,9 @@ Indexes: `idx_entries_hack_id`, `idx_entries_contest_url_key`.
 
 ### `sources`
 
-What the workers are allowed to scan. Seeded with a small default set on
-first run; the user can add/remove/edit them from the Admin panel.
+What the workers are allowed to scan. Seeded with a small default set when
+the database is created; the user can add/remove/edit them from the Admin
+panel, and removals persist across restarts.
 
 | Column | Type | Notes |
 |---|---|---|

@@ -10,6 +10,7 @@ import { strict as assert } from 'node:assert';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const tmp = mkdtempSync(join(tmpdir(), 'vh-db-test-'));
 const dbPath = join(tmp, 'test.db');
@@ -136,4 +137,21 @@ test('normalizeDeadlineAt parses common formats to ISO', () => {
   assert.ok(withYear);
   const year = new Date().getFullYear();
   assert.ok(withYear.startsWith(String(year)));
+});
+
+test('prune keeps rows inside the retention window on the cutoff day', () => {
+  db.prepare("INSERT INTO agent_log (ts, lv, text, created_at) VALUES ('00:00:00', 'info', 'inside window', datetime('now', '-30 days', '+60 seconds'))").run();
+  db.prepare("INSERT INTO agent_log (ts, lv, text, created_at) VALUES ('00:00:00', 'info', 'outside window', datetime('now', '-30 days', '-60 seconds'))").run();
+  const removed = queries.pruneAgentLog(30);
+  assert.equal(removed, 1);
+  assert.ok(db.prepare("SELECT id FROM agent_log WHERE text = 'inside window'").get());
+  assert.ok(!db.prepare("SELECT id FROM agent_log WHERE text = 'outside window'").get());
+});
+
+test('a deleted default source is not reseeded on restart', () => {
+  db.prepare("DELETE FROM sources WHERE url = 'genai-collective'").run();
+  const count = execFileSync(process.execPath, ['--input-type=module', '-e',
+    "const {db}=await import('./server/db.mjs'); console.log(db.prepare(\"SELECT count(*) AS n FROM sources WHERE url='genai-collective'\").get().n); db.close();",
+  ], { cwd: new URL('..', import.meta.url), env: process.env, encoding: 'utf8', windowsHide: true }).trim();
+  assert.equal(count, '0', 'a restart must not resurrect a source the user deleted');
 });

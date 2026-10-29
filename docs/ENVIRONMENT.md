@@ -38,7 +38,7 @@ Example: `VIBETRACK_SCAN=/path/to/projects,/path/to/other-projects npm start`
 
 | Variable | Default | Description |
 |---|---|---|
-| `LUMA_CALENDARS` | `genai-collective,genai-sf,oss4ai,theaibuildersdev,ai-tinkerers-sf,ai-tinkerers-seattle,ai-tinkerers-paloalto,build-club,aitinkerers` | Comma-separated list of lu.ma calendar slugs to poll. DB `sources` rows of kind=`luma` are merged into this list. |
+| `LUMA_CALENDARS` | `genai-collective,genai-sf,oss4ai,theaibuildersdev,ai-tinkerers-sf,ai-tinkerers-seattle,ai-tinkerers-paloalto,build-club,aitinkerers` | Comma-separated fallback list of lu.ma calendar slugs to poll. It is used only while the `sources` table has no `luma` rows; once rows exist they are the complete list, so deleting a source actually stops that scan. |
 | `LUMA_INTERVAL_MS` | `1800000` (30 min) | How often the worker fires while the server is running. |
 
 ## Headless scanner (Puppeteer + Chromium)
@@ -68,6 +68,8 @@ table. Today those are `cerebralvalley.ai/hackathons` and `lablab.ai/event`.
   to `backups`; use `/data/backups` in Docker. See [BACKUP.md](./BACKUP.md).
 - `PUPPETEER_EXECUTABLE_PATH` selects the browser executable for headless scans
   and browser regression tests. The production image uses `/usr/bin/chromium`.
+- `NODE_ENV` is set to `production` in the image and substituted into the
+  frontend at build time; it is not a runtime behaviour toggle.
 
 - All variables are read **once at process start**. Restart the server
   (`npm start`) after editing them.

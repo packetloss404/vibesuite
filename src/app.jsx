@@ -214,6 +214,7 @@ function NotificationsBell() {
         type="button"
         className="btn"
         onClick={() => setOpen((o) => !o)}
+        aria-label="Notifications"
         aria-haspopup="dialog"
         aria-expanded={open}
         title={unread ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'No notifications'}

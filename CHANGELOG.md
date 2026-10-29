@@ -4,9 +4,45 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 ## Unreleased
 
+### Fixed
+- **Contest teammates now persist.** The hack UPDATE never wrote the
+  `teammates` column and manual creation hardcoded `0`, so the edit form's
+  Teammates field always came back as 0. Both create and edit now save it.
+- **The notification bell keeps read items.** `GET /api/notifications`
+  defaulted to unread-only, contradicting both its own documentation and the
+  bell's read/unread styling. The default is now read + unread;
+  `?includeRead=0` remains the unread-only view.
+- **Editing a submission no longer unlinks its contest.** The edit form always
+  sends `hackId`, and an empty value was treated as an explicit unlink, wiping
+  a link that the entry's contest code still resolved.
+- **Deleted default sources stay deleted.** Default scanner rows were inserted
+  on every boot, so a source removed in Admin reappeared after a restart. They
+  are now seeded only when the database is created.
+- **Retention no longer prunes a day early.** Agent-log and notification
+  pruning compared SQLite's `YYYY-MM-DD HH:MM:SS` values with an ISO string
+  containing `T`, which made every row on the cutoff date count as older.
+  Both now use SQLite's `datetime('now', ?)`.
+- **Modals keep their initial field focus.** The focus trap treated React's
+  `autoFocus` prop as absent and moved focus to the header close button, where
+  a space key could dismiss the dialog mid-typing.
+- **Adding a source shows the new row.** Admin → Add source now switches to
+  the Sources sub-tab instead of leaving the panel on Hosts.
+
+### Added
+- **Broader real-browser coverage.** The Puppeteer suite grew from 4 to 12
+  tests. It now exercises app-switcher persistence and keyboard shortcuts,
+  display settings, the notification lifecycle, contest create/edit/delete,
+  submission create/task toggle/duplicate guard, CSV import plus the export
+  request, repo scan/edit/checklist/remove/rescan, Admin source rules and
+  hide-meetups, search, the New menu, and 390px layouts on every screen.
+
 ### Documentation
 - Documented the verified VPS release layout, deploy/rollback procedure,
   production recovery evidence, and outstanding operational follow-ups.
+- Corrected the seed description: the demo seed covers contests and
+  submissions only; repos come from a scan.
+- Corrected notification ordering (newest first), the `LUMA_CALENDARS`
+  fallback behavior, and where `gitRemoteKey` lives.
 
 ## 2026-09-04 — production release `r1`
 
@@ -249,8 +285,8 @@ login and all five screens. The prior image is retained for rollback. See
   panel.
 - 5 MB request body cap, static-file guard against serving `.env` /
   `.git` / `*.db*`, hard-coded `127.0.0.1` bind.
-- Demo seed data (7 contests, 4 submissions, 3 repos) on first run unless
-  `VH_NO_SEED=1`.
+- Demo seed data (7 contests, 4 submissions) on first run unless
+  `VH_NO_SEED=1`. Repos are not seeded; they appear after a git scan.
 
 ## Origin
 

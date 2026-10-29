@@ -111,11 +111,14 @@ notification generation, repeat scans, worker errors/overlap, authentication,
 attention rules, live WAL backups, checksums, retention, and recovery refusal.
 
 `npm run test:browser` first builds local assets, then runs Puppeteer against
-an isolated server/database. It blocks external asset requests and checks all
-screens, cross-app creation, attention actions, mobile width, and failure
-feedback. Install Chrome with `npx puppeteer browsers install chrome`, or set
-`PUPPETEER_EXECUTABLE_PATH`; installed Chrome/Edge is detected on Windows.
-Screenshots are written to the ignored `test-results/` directory.
+an isolated server/database. It blocks external asset requests and covers all
+five screens, app-switcher mode persistence and keyboard shortcuts, display
+settings, the notification lifecycle, contest/submission/repo/source CRUD,
+task toggles, CSV import and export, cross-app record links, search, worker
+failure feedback, and 390px layouts. Install Chrome with
+`npx puppeteer browsers install chrome`, or set `PUPPETEER_EXECUTABLE_PATH`;
+installed Chrome/Edge is detected on Windows. Screenshots are written to the
+ignored `test-results/` directory.
 
 Put broadly reusable unit tests under `test/`; colocate server-specific
 security and regression tests under `server/`. In both locations use the
@@ -151,7 +154,8 @@ on repo scans.
 Release verification covers container health, public authentication, all five
 screens, local frontend assets, protected source paths, and record preservation.
 The 2026-09-04 application release passed 50 backend and 4 browser workflow
-tests plus the production checks recorded in the deployment runbook.
+tests; the current tree runs 55 backend and 12 browser tests, plus the
+production checks recorded in the deployment runbook.
 
 Deployment is not a substitute for version control: reconcile and commit the
 working tree separately, and record user-visible changes in `CHANGELOG.md`.
