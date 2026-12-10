@@ -1,8 +1,14 @@
 # VPS deployment runbook
 
+> **Archive-ready 2026-12-10.** The repository is prepared to be read-only; no
+> new deploys are expected. The live container still runs `vibesuite-release:r3` on
+> `127.0.0.1:6425` (healthy, zero restarts at the archive scan). Archiving
+> the repository does not stop it. See [ARCHIVE.md](./ARCHIVE.md) for freeze
+> and decommission steps.
+
 **Owner:** repository/deployment maintainer · **Frequency:** per approved release
 
-**Last updated / last deployment:** 2026-10-28
+**Last deployment:** 2026-10-28 · **Archived:** 2026-12-10
 
 Use this procedure to publish a tested commit, verify the public application,
 or roll back its image. A Git push alone does not deploy this service.
@@ -175,6 +181,24 @@ Record revision, image, backup paths, verification results, and any remaining
 issues in the release directory's `DEPLOYMENT.md`. Update the repository's
 README and changelog separately; documentation commits do not change the
 running application image.
+
+## Freeze or decommission after archive
+
+The running deployment is independent of the repository archive. To stop
+scanner writes without taking the UI down, add this to the deployment-local
+override and recreate the service:
+
+```yaml
+services:
+  vibesuite:
+    environment:
+      VH_WORKERS: "off"
+```
+
+To decommission, take a final backup, copy it off the VPS, run
+`docker compose down` from `/srv/vibesuite`, and remove the Caddy route
+separately. Keep `/srv/vibesuite/data` and the backup files until the off-host
+copy is verified. Do not delete the live database.
 
 ## Rollback
 

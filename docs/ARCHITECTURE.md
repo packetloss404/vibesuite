@@ -1,5 +1,8 @@
 # Architecture
 
+> **Archive-ready 2026-12-10.** Final code release `r3`; the design is
+> final. See [ARCHIVE.md](./ARCHIVE.md) for resume and decommission steps.
+
 How the merged Vibesuite fits together. One Hono server, one SQLite file,
 one browser tab.
 

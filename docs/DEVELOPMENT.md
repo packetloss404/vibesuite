@@ -1,5 +1,9 @@
 # Development
 
+> **Archive-ready 2026-12-10.** The repository is prepared to be read-only. Use
+> [ARCHIVE.md](./ARCHIVE.md) for the fresh-clone and resume runbook. Node 22 is
+> the verified target (see `.nvmrc`); there is no CI, so run both test suites.
+
 The full local-dev loop, conventions, and the things that bite on Windows.
 
 ## First-time setup

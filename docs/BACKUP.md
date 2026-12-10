@@ -1,10 +1,22 @@
 # Backup and restore
 
+> **Archive-ready 2026-12-10.** Automatic scheduling and off-host copying were never
+> enabled. Take a fresh backup and copy it off the VPS before freezing or
+> decommissioning. The last recorded production drill is from 2026-10-28.
+
 Use the storage commands instead of copying a live `.db` file. SQLite WAL may
 contain committed changes that have not reached that file yet. The commands
 use SQLite's online backup API, verify integrity and foreign keys, and report
 row counts for all six application tables. They do not start the application,
 run migrations, seed data, or start scanners.
+
+## Archive checklist
+
+1. Run a backup with the current image and keep both the `.db` and `.json`
+   manifest.
+2. Verify the copy with `npm run db:verify -- --source <backup>.db`.
+3. Copy both files off the VPS and confirm they open.
+4. Only then freeze or decommission the service.
 
 ## Create a backup
 

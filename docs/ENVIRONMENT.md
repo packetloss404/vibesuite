@@ -1,5 +1,8 @@
 # Environment variables
 
+> **Archive-ready 2026-12-10.** `.env.example` is the template. Production secrets
+> live only in `/srv/vibesuite/.env` (mode `600`) on the VPS, never in Git.
+
 Every env var Vibesuite reads, in one place. None are required for a local,
 loopback-only process. Authentication variables become mandatory as a group
 when login is enabled, and the deployed Compose service supplies its own port,

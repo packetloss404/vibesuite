@@ -1,13 +1,18 @@
-# Implementation plan
+# Deferred roadmap (archived)
+
+**Archive-ready 2026-12-10 (GitHub archive pending).** This is not an active
+plan. It preserves the sequence,
+dependencies, and validation gates for a future resume. Start with
+[ARCHIVE.md](./ARCHIVE.md), not this file.
 
 This document orders the work in [`backlog.md`](../backlog.md). The backlog is
 the source of truth for scope and completion criteria; this file owns sequence,
 dependencies, validation, and rollout. Shipped work is recorded only in
 [`CHANGELOG.md`](../CHANGELOG.md).
 
-Last reconciled: 2026-10-28 after the `r3` source-repair release.
-Production details and verification evidence are in
-[DEPLOYMENT.md](./DEPLOYMENT.md).
+Last reconciled: 2026-12-10 (archived). Last shipped release:
+`r3` (2026-10-28). Production details and verification evidence are
+in [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Current baseline
 
@@ -25,6 +30,18 @@ Production details and verification evidence are in
   CHANGELOG.md.
 - Remaining: authentication lifecycle, host-port restrictions, deployment-local
   repo mounts, and additional shutdown/transport integration coverage.
+- Archived: repository read-only; deployment independent. See
+  [ARCHIVE.md](./ARCHIVE.md).
+
+## First day back
+
+1. Unarchive or fork the repository; clone and read [ARCHIVE.md](./ARCHIVE.md).
+2. `npm ci`, `npm test`, `npm run test:browser` on Node 22.
+3. Refresh the advisories in [SECURITY.md](../SECURITY.md) before exposing it.
+4. Restore a database copy and boot with `VH_WORKERS=off`.
+5. Check scanner drift (Lu.ma, Devpost, headless selectors) before enabling
+   workers.
+6. Rotate auth credentials if the repo or deployment docs were shared.
 
 ## Milestone 1 — production foundations
 
@@ -94,7 +111,7 @@ Exit gate:
 - a migration can be interrupted without leaving a partially changed schema;
 - legacy and newly exported CSV files both import deterministically.
 
-## Release discipline
+## Release discipline (if resumed)
 
 For every backlog item:
 

@@ -1,14 +1,18 @@
 # Backlog
 
+**Archive-ready 2026-12-10 (GitHub archive pending).** These items are
+deferred, not active. They are kept
+for a future resume; see [`docs/ARCHIVE.md`](./docs/ARCHIVE.md) for the resume
+checklist.
+
 Canonical list of unfinished Vibesuite work. Completed changes belong in
 [`CHANGELOG.md`](./CHANGELOG.md), and delivery order belongs in
 [`docs/ROADMAP.md`](./docs/ROADMAP.md). Do not duplicate completed work here.
 
-Last reconciled: 2026-10-28 after the `r3` source-repair release.
-Local build, recovery commands, attention, the end-to-end audit fixes, and the
-Luma source repair are deployed and verified; see
-[`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for release evidence and remaining
-operational follow-ups.
+Last reconciled: 2026-12-10 (archived). Last shipped release:
+`r3` (2026-10-28). Local build, recovery commands, attention, the
+end-to-end audit fixes, and the Luma source repair are deployed and verified;
+see [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for release evidence.
 
 ## Priority definitions
 
@@ -17,7 +21,7 @@ operational follow-ups.
 - **P2** — meaningful product or maintainability improvement.
 - **P3** — useful polish with a safe workaround.
 
-## Open work
+## Deferred work
 
 | ID | Priority | Area | Work | Done when |
 |---|---|---|---|---|
@@ -29,6 +33,17 @@ operational follow-ups.
 | `VS-008` | P2 | Database | Introduce versioned migrations for destructive schema changes. | Schema version is recorded, migrations run transactionally and idempotently, startup fails safely, and backup/rollback requirements are explicit. |
 | `VS-009` | P2 | Deployment | Make repository scan mounts deployment-specific. | Production maps the intended host repository roots read-only, paths are configured outside tracked Compose defaults, and `/api/repos/scan` reports the expected roots. |
 | `VS-010` | P3 | CSV | Define escaping for `|` inside team names and task text. | Export/import round-trips literal pipes without splitting values and remains backward-compatible with existing files. |
+
+## Suggested resume order
+
+1. `VS-002` authentication lifecycle, then `VS-003` network restriction.
+2. `VS-008` versioned migrations before any destructive schema change.
+3. `VS-009` deployment-specific repo mounts.
+4. `VS-005` GitHub issue import and `VS-006` iCalendar feed.
+5. `VS-007` additional shutdown/transport coverage and `VS-010` CSV pipes.
+
+Refresh the dependency advisories in [`SECURITY.md`](./SECURITY.md) before
+exposing the app again.
 
 ## Intake rules
 

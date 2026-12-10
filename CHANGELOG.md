@@ -2,7 +2,13 @@
 
 All notable changes to Vibesuite. Dates are local; entries are grouped newest-first.
 
-## Unreleased
+## 2026-12-10 — archive-ready
+
+Repository prepared for archive; the GitHub repository is not read-only yet.
+Final code release: `r3` (2026-10-28); final test counts: 56 backend,
+12 browser. This entry is documentation and archive framing only — no code
+changes. The live deployment remains on the final image until it is frozen or
+decommissioned. See [docs/ARCHIVE.md](./docs/ARCHIVE.md).
 
 ## 2026-10-28 — production release `r3` (source repair)
 

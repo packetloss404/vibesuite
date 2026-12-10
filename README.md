@@ -1,5 +1,10 @@
 # Vibesuite
 
+> **Archive-ready 2026-12-10.** This is the final code release: `r3`
+> (56 backend, 12 browser tests). The repository is prepared to be marked
+> read-only on GitHub; the live deployment is independent. See
+> [docs/ARCHIVE.md](./docs/ARCHIVE.md) to resume, freeze, or decommission it.
+
 A single local dashboard that merges two tools Vibesuite used to ship as
 separate projects:
 
@@ -35,6 +40,8 @@ filter the modules by which app they came from.
 
 ## Run Locally
 
+Use Node 22 (see `.nvmrc`); Node 20+ should work, but 22 is the verified target.
+
 ```bash
 npm ci
 npm run build   # compile local browser assets into dist/
@@ -52,7 +59,9 @@ environment files, and database files are not web-accessible.
 ## Production
 
 Live at [vibesuite.example.com](https://vibesuite.example.com), behind Caddy and
-Docker on **127.0.0.1:6425**. Release **`r3`** was deployed and
+Docker on **127.0.0.1:6425**. The GitHub repository is archive-ready; this
+deployment is separate and keeps running until it is frozen or decommissioned.
+Release **`r3`** was deployed and
 verified on **2026-10-28**, including the end-to-end audit fixes, repaired
 Luma sources, expanded browser coverage, attention view, local frontend
 assets, and backup/restore checks. The previous releases, `r2` and
@@ -86,6 +95,8 @@ The detail lives in `docs/`. One topic per file, no duplication.
 
 | Doc | What it covers |
 |---|---|
+| [docs/ARCHIVE.md](./docs/ARCHIVE.md) | Archive state, fresh-clone runbook, resume checklist, freeze/decommission steps. |
+| [SECURITY.md](./SECURITY.md) | Archived security status and dependency advisories. |
 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | How the server, workers, db, and frontend fit together. |
 | [docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md) | Every env var, defaults, and what they do. |
 | [docs/API.md](./docs/API.md) | Every HTTP route, request/response shape. |
@@ -94,24 +105,36 @@ The detail lives in `docs/`. One topic per file, no duplication.
 | [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | Local-dev loop, conventions, common gotchas, testing. |
 | [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | Verified VPS layout, release procedure, checks, and application rollback. |
 | [docs/BACKUP.md](./docs/BACKUP.md) | Consistent live backups, verification, retention, and safe restore. |
-| [docs/ROADMAP.md](./docs/ROADMAP.md) | Ordered implementation plan and delivery gates for open work. |
-| [backlog.md](./backlog.md) | Canonical list of open product, security, and maintenance work. |
-| [CHANGELOG.md](./CHANGELOG.md) | Version history. |
+| [docs/ROADMAP.md](./docs/ROADMAP.md) | Deferred roadmap, resume order, and first-day-back checklist. |
+| [backlog.md](./backlog.md) | Deferred product, security, and maintenance work, preserved for a future resume. |
+| [CHANGELOG.md](./CHANGELOG.md) | Version history and the archive entry. |
 
-## What's next
+## Status & resuming
 
-The canonical list is [backlog.md](./backlog.md); the ordered delivery plan
-is [docs/ROADMAP.md](./docs/ROADMAP.md). Local frontend builds, tested
-backup/restore, and the attention view are deployed. Current priorities are the authentication
-lifecycle and deployment hardening; GitHub issue import and an iCalendar feed
-follow those foundations.
+This project is archive-ready; there is no active roadmap. What shipped is
+deployed and documented. What is deliberately deferred is in
+[backlog.md](./backlog.md), with a suggested order in
+[docs/ROADMAP.md](./docs/ROADMAP.md). To run it again, start with
+[docs/ARCHIVE.md](./docs/ARCHIVE.md).
 
-Today now starts with **Needs attention**: overdue and upcoming build/contest
+Known limitations carried into the archive:
+
+- CSV team/task cells are pipe-separated; a literal `|` still splits values
+  (`VS-010`).
+- Schema changes use idempotent `ensureColumn()` migrations, not versioned
+  migrations (`VS-008`).
+- Authentication has login/logout endpoints but no logout UI or rate limiting
+  (`VS-002`); host port `6425` is not restricted to Caddy (`VS-003`).
+- Production repo mounts are still the `/repos` placeholder (`VS-009`).
+- Automatic backups and off-host copies are not enabled.
+- There is no CI; `npm test` and `npm run test:browser` are the gates.
+- Scanners depend on third-party APIs/HTML and can drift after the archive.
+
+Today starts with **Needs attention**: overdue and upcoming build/contest
 deadlines, blocked repositories, missing repository/demo links on builds, and
 failed scans. Filters narrow the queue; each action opens the relevant record.
 The queue refreshes every 30 seconds and after mutations. Submitted entries
-are excluded. Backend checks run with `npm test`; real browser workflows run
-with `npm run test:browser`.
+are excluded.
 
 ## Origin
 

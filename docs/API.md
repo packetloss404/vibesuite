@@ -1,5 +1,8 @@
 # HTTP API
 
+> **Final as of 2026-12-10.** The repository is archive-ready; this contract
+> will not change. See [ARCHIVE.md](./ARCHIVE.md).
+
 All routes are served from the Hono app in `server/index.mjs`. JSON in, JSON
 out, except where noted. API request bodies are capped at 5 MB (Hono
 `bodyLimit`); oversized bodies get a `413 payload too large`.

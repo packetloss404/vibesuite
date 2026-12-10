@@ -1,5 +1,9 @@
 # Data model
 
+> **Final as of 2026-12-10.** This is the final schema. Versioned migrations
+> (`VS-008`) were never implemented; `ensureColumn()` remains the migration
+> story. See [ARCHIVE.md](./ARCHIVE.md).
+
 Everything lives in a single SQLite file at `VH_DB_PATH` (default
 `./vibesuite.db`, gitignored). On first run the schema is created and demo
 contests and submissions are seeded unless `VH_NO_SEED=1`. No repos are

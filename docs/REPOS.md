@@ -1,5 +1,7 @@
 # Repos module
 
+> **Final as of 2026-12-10.** See [ARCHIVE.md](./ARCHIVE.md) for resume context.
+
 The "where was I in the code?" view. Ported into Vibesuite from the
 standalone Vibetrack project; runs as a `Repos` route and a `repos` table.
 
