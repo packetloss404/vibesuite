@@ -1,6 +1,6 @@
 # Data model
 
-> **Final as of 2026-12-10.** This is the final schema. Versioned migrations
+> **Final as of 2026-12-11.** This is the final schema. Versioned migrations
 > (`VS-008`) were never implemented; `ensureColumn()` remains the migration
 > story. See [ARCHIVE.md](./ARCHIVE.md).
 

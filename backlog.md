@@ -1,7 +1,6 @@
 # Backlog
 
-**Archive-ready 2026-12-10 (GitHub archive pending).** These items are
-deferred, not active. They are kept
+**Archived 2026-12-11 (public, MIT).** These items are deferred, not active. They are kept
 for a future resume; see [`docs/ARCHIVE.md`](./docs/ARCHIVE.md) for the resume
 checklist.
 
@@ -9,10 +8,10 @@ Canonical list of unfinished Vibesuite work. Completed changes belong in
 [`CHANGELOG.md`](./CHANGELOG.md), and delivery order belongs in
 [`docs/ROADMAP.md`](./docs/ROADMAP.md). Do not duplicate completed work here.
 
-Last reconciled: 2026-12-10 (archived). Last shipped release:
-`r3` (2026-10-28). Local build, recovery commands, attention, the
-end-to-end audit fixes, and the Luma source repair are deployed and verified;
-see [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for release evidence.
+Last reconciled: 2026-12-11 (archived). Final release: `v1.0.0`. Local build,
+recovery commands, attention, the end-to-end audit fixes, and the Luma source
+repair are verified; see [`docs/ARCHIVE.md`](./docs/ARCHIVE.md) and
+[`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Priority definitions
 

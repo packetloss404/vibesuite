@@ -1,7 +1,6 @@
 # Deferred roadmap (archived)
 
-**Archive-ready 2026-12-10 (GitHub archive pending).** This is not an active
-plan. It preserves the sequence,
+**Archived 2026-12-11 (public, MIT).** This is not an active plan. It preserves the sequence,
 dependencies, and validation gates for a future resume. Start with
 [ARCHIVE.md](./ARCHIVE.md), not this file.
 
@@ -10,14 +9,14 @@ the source of truth for scope and completion criteria; this file owns sequence,
 dependencies, validation, and rollout. Shipped work is recorded only in
 [`CHANGELOG.md`](../CHANGELOG.md).
 
-Last reconciled: 2026-12-10 (archived). Last shipped release:
-`r3` (2026-10-28). Production details and verification evidence are
-in [DEPLOYMENT.md](./DEPLOYMENT.md).
+Last reconciled: 2026-12-11 (public archive). Final release: `v1.0.0`.
+Deployment details were genericized for the public archive; see
+[DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Current baseline
 
-- Production: Docker Compose on `127.0.0.1:6425`, proxied by Caddy at
-  `https://vibesuite.example.com`.
+- Deployment (original): Docker Compose on a private host, loopback listener
+  behind a reverse proxy. Hostnames, IPs, and credentials are omitted.
 - Access: app-native login with an HMAC-signed, HttpOnly, Secure,
   SameSite=Lax session cookie; `/healthz`, `/login`, and the login submission
   endpoint are public.
@@ -59,8 +58,8 @@ repaired in the 2026-10-28 release.
    session-version or secret-rotation mechanism. Extend the HTTP tests before
    changing production credentials.
 4. **Constrain the network (`VS-003`).** Apply a firewall allow rule for the
-   Caddy host, then verify that Caddy can reach `127.0.0.1:6425` while an
-   unrelated host cannot.
+   reverse-proxy host, then verify that the proxy can reach the app listener
+   while an unrelated host cannot.
 5. **Configure repository mounts (`VS-009`).** Move host-specific repo roots
    into deployment-local configuration.
 

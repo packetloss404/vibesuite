@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const tempDir = mkdtempSync(join(tmpdir(), 'vibesuite-host-test-'));
+const tempDir = mkdtempSync(join(tmpdir(), 'vibesuite-test-'));
 process.env.VH_DB_PATH = join(tempDir, 'test.db');
 process.env.VH_NO_SEED = '1';
 const { db, queries } = await import('./db.mjs?server-regression');

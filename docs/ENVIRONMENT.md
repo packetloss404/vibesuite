@@ -1,6 +1,6 @@
 # Environment variables
 
-> **Archive-ready 2026-12-10.** `.env.example` is the template. Production secrets
+> **Archived 2026-12-11 (public, MIT).** `.env.example` is the template. Production secrets
 > live only in `/srv/vibesuite/.env` (mode `600`) on the VPS, never in Git.
 
 Every env var Vibesuite reads, in one place. None are required for a local,
@@ -96,14 +96,14 @@ The deployment-local `.env` must provide `VIBESUITE_AUTH_USER`,
 `VIBESUITE_AUTH_PASSWORD`, and `VIBESUITE_SESSION_SECRET`; keep its permissions
 restricted and never commit it. `./data` must be writable by container UID/GID
 1000. `./repos` is mounted read-only and is only a placeholder until the
-deployment maps the intended host repository roots. Caddy terminates TLS in
-front of this listener, which is why the application can safely issue Secure
-cookies while speaking HTTP on the private hop.
+deployment maps the intended host repository roots. A reverse proxy terminates
+TLS in front of this loopback listener, which is why the application can safely
+issue Secure cookies while speaking HTTP on the private hop.
 
-On the VPS, run Compose from `/srv/vibesuite`. Its `.env` supplies the existing
-authentication values (verified mode `600`); do not replace it with an example
-file. The local `compose.override.yaml` selects the deployed image and release
-build directory while retaining these settings and mounts. A shell variable
+On the deployment host, run Compose from the deployment root. Its `.env`
+supplies the authentication values (keep it mode `600`); do not replace it with
+an example file. The local `compose.override.yaml` selects the deployed image
+and release build directory while retaining these settings and mounts. A shell variable
 does not override the hardcoded `VH_DB_PATH` in Compose: database recovery must
 set that container environment value in the override. Preserve its image/build
 fields when doing so. See [DEPLOYMENT.md](./DEPLOYMENT.md).

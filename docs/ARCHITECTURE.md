@@ -1,6 +1,6 @@
 # Architecture
 
-> **Archive-ready 2026-12-10.** Final code release `r3`; the design is
+> **Archived 2026-12-11 (public, MIT).** Final release `v1.0.0`; the design is
 > final. See [ARCHIVE.md](./ARCHIVE.md) for resume and decommission steps.
 
 How the merged Vibesuite fits together. One Hono server, one SQLite file,
@@ -119,20 +119,17 @@ shows a "linked repo" chip on each entry; the Repos page shows a
 7. Cross-app actions switch to Both when needed and persist pending creation
    intent until the destination module mounts. Record links preserve selection.
 
-## Production topology
+## Deployment topology
 
 The tracked Compose service runs as an unprivileged Node user with a read-only
-root filesystem, a writable `/data` bind mount, read-only `/repos`, and a 30s
-shutdown grace period. It binds `127.0.0.1:6425`; a separate Caddy server
-terminates TLS and proxies `https://vibesuite.example.com` to that address.
+root filesystem, a writable data volume, a read-only `/repos` mount, and a 30s
+shutdown grace period. It binds loopback `127.0.0.1:6425`; a separate reverse
+proxy (Caddy or nginx) terminates TLS. Hostnames, IPs, credentials, and
+deployment paths are intentionally omitted from this public archive.
 
-The VPS deployment root is `/srv/vibesuite`, a copied directory rather than a
-Git checkout. Source archives live under `releases/<release>/`; the local
-`compose.override.yaml` selects the release image and its build context.
-Relative data/repo mounts and `.env` still resolve from the deployment root.
-The verified 2026-10-28 source-repair release is `r3`. See
-[DEPLOYMENT.md](./DEPLOYMENT.md) for the exact paths, release process, and
-rollback image.
+The deployment root is a copied directory, not a Git checkout. See
+[DEPLOYMENT.md](./DEPLOYMENT.md) for the generic release, rollback, and
+decommission procedure.
 
 The SQLite database is the only persistent application state. WAL mode means a
 filesystem copy of only `vibesuite.db` is not a guaranteed consistent backup;

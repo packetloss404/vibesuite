@@ -1,7 +1,7 @@
 # Security policy
 
-**Archive-ready 2026-12-10.** This project receives no security updates once
-archived. There is no active maintainer.
+**Archived 2026-12-11.** This project receives no security updates. There is
+no active maintainer.
 
 ## Known dependency advisories
 
@@ -16,10 +16,10 @@ The archived lockfile (`package-lock.json`, last resolved 2026-10-29) reports
 | `chromium-bidi` / `zod` | Zod memory exhaustion via oversized constrained collections. | Update the puppeteer chain together; `zod` 4.6.7+ where compatible |
 | `ws` | Denial-of-service in older `ws`. | `ws` 8.23.2+ |
 
-The live deployment remains on `vibesuite-release:r3` and is private,
-authenticated, and loopback-proxied. That does not make the advisories harmless;
-if the project is resumed, refresh the dependencies and re-run the suites before
-exposing it again.
+The original deployment was private and authenticated; no credentials or
+deployment details are included in this repository. That does not make the
+advisories harmless. If the project is resumed, refresh the dependencies and
+re-run the suites before exposing it again.
 
 ## If you resume
 

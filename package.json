@@ -1,13 +1,13 @@
 {
   "name": "vibesuite",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A local dashboard for hackathons, submissions, and git repositories, merged from Vibehack and Vibetrack.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/packetloss404/vibesuite.git"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=20"
   },

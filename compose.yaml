@@ -7,6 +7,7 @@ services:
     stop_grace_period: 30s
     init: true
     ports:
+      # Loopback only; put a reverse proxy (Caddy/nginx) in front for TLS.
       - "127.0.0.1:6425:6425"
     environment:
       PORT: "6425"

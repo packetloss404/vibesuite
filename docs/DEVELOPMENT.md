@@ -1,6 +1,6 @@
 # Development
 
-> **Archive-ready 2026-12-10.** The repository is prepared to be read-only. Use
+> **Archived 2026-12-11 (public, MIT).** The repository is read-only. Use
 > [ARCHIVE.md](./ARCHIVE.md) for the fresh-clone and resume runbook. Node 22 is
 > the verified target (see `.nvmrc`); there is no CI, so run both test suites.
 
@@ -140,14 +140,14 @@ the canonical example.
 Use `npm run db:backup`, `npm run db:restore`, and `npm run db:verify`. See
 [BACKUP.md](./BACKUP.md) for safe paths, retention, and a recovery drill.
 
-## Production container
+## Deployment container
 
-The tracked `Dockerfile` and `compose.yaml` define the container shape.
-Production runs from `/srv/vibesuite` on `127.0.0.1`, with a deployment-local
-`compose.override.yaml` selecting archived release source and image. The VPS
-directory has no Git checkout: pushing main does not deploy it. Use the
-procedure in [DEPLOYMENT.md](./DEPLOYMENT.md), including its backup and rollback
-steps, for each release.
+The tracked `Dockerfile` and `compose.yaml` define the container shape. A
+deployment uses a copied directory and a deployment-local
+`compose.override.yaml` to select an archived release image; there is no Git
+checkout on the host, and pushing does not deploy. Use
+[DEPLOYMENT.md](./DEPLOYMENT.md) for the generic release, backup, rollback, and
+decommission procedure.
 
 Before starting Compose, create a deployment-local `.env` containing all three
 auth values documented in [ENVIRONMENT.md](./ENVIRONMENT.md). Do not commit it.
@@ -157,10 +157,7 @@ on repo scans.
 
 Release verification covers container health, public authentication, all five
 screens, local frontend assets, protected source paths, and record preservation.
-The 2026-10-28 source-repair release passed 56 backend and 12 browser workflow
-tests; the earlier 2026-10-28 release passed 55 and 12, and 2026-09-04 passed
-50 and 4. Each was followed by the production checks recorded in the deployment
-runbook.
+The final public release passed 56 backend and 12 browser workflow tests.
 
 Deployment is not a substitute for version control: reconcile and commit the
 working tree separately, and record user-visible changes in `CHANGELOG.md`.
