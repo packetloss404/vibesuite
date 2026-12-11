@@ -6,7 +6,9 @@ All notable changes to Vibesuite. Dates are local; entries are grouped newest-fi
 
 - Final public release under the MIT license.
 - Internal deployment details were sanitized from the repository and its
-  history.
+  history. Earlier private release identifiers are relabelled `r1`–`r3` in
+  this changelog and the deployment notes so they do not point at pre-archive
+  commits.
 - 56 backend and 12 browser tests pass; no application code changes in this
   release.
 - Public archive; no further maintenance. See
